@@ -120,6 +120,22 @@ path = "raw/books/雷军 创业没有时间表.pdf"
 sha256 = "4fdfc47f7c8f437603f3f8a11d4c5ea9b6c06ebc6f3c1c8cb90e94dd55505d1f"
 status = "ocred"
 
+[[source]]
+id = "book-yiwangwuqian-fanhaitao"
+title = "一往无前"
+# 出版信息取自第 362 页 CIP 数据：「一往无前／范海涛著. -- 北京：中信出版社，2020.8」「版次：2020年8月第1版」。
+authors = ["范海涛"]
+publisher = "中信出版集团"
+published = "2020-08"
+isbn = "978-7-5217-1995-6"
+kind = "book"
+# 小米官方授权传记，雷军作推荐序：作者是第三方，但叙事经公司认可，可信度和立场都接近官方口径。
+perspective = "第三方传记"
+notes = "小米官方授权传记，写到小米十周年（2020），雷军推荐序。分三部分：诞生与崛起、在忧患中前行、新十年。人物、场景、对话细节多，适合取剧情素材。"
+path = "raw/books/一往无前 (范海涛).pdf"
+sha256 = "e098fee1ee14356faccf31be07406d81b16ecd4fd53e698ec92d2270e75caa5c"
+status = "extracted"
+
 # ---------------------------------------------------------------- 网页文章
 
 [[source]]
