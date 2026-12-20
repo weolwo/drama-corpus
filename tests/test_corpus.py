@@ -269,6 +269,26 @@ class ReflowRuleTest(unittest.TestCase):
 
     FULL = "这" * 30
 
+    def test_near_full_line_without_sentence_end_joins(self):
+        # 满行字数随标点挤压浮动，行尾放不下的英文词整个挪到下一行：「……被称作 / MIUI。」是同一段。
+        near = "这" * 24 + "被称作"  # 宽 54：比满行 60 窄，但在 NEAR_FULL_SLACK 内
+        pages = [[self.FULL, self.FULL, near, "MIUI。", self.FULL, "下一段。"]]
+        out = corpus.reflow(pages).split("\n\n")
+        self.assertEqual(out[1], self.FULL * 2 + near + "MIUI。")
+
+    def test_near_full_line_before_short_heading_still_splits(self):
+        attribution = "——雷军接受《中国企业家》" + "这" * 8 + "采访时如是说"  # 宽 52：比满行 60 窄，但在 NEAR_FULL_SLACK 内
+        pages = [[self.FULL, attribution, "背景介绍", self.FULL, "正文。"]]
+        out = corpus.reflow(pages).split("\n\n")
+        self.assertEqual(out[1:3], [self.FULL + attribution, "背景介绍"])
+
+    def test_icon_font_glyphs_ignored_at_line_end(self):
+        # 网页打印的 PDF 行尾带图标字体的私用区字符，不能挡住句号的判断。
+        line = "这" * 16 + "并不是重点。 \ue91a \ue916"  # 宽 50（私用区字符按 Ambiguous 计 2）：近满行
+        pages = [[self.FULL, line, self.FULL, "下一段。"]]
+        out = corpus.reflow(pages).split("\n\n")
+        self.assertEqual(out[1:3], [self.FULL + line, self.FULL + "下一段。\n"])
+
     def test_full_lines_join_and_short_line_ends_paragraph(self):
         pages = [[self.FULL, self.FULL, "结尾。", self.FULL, "第二段。"]]
         out = corpus.reflow(pages).split("\n\n")

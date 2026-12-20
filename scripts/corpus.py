@@ -333,16 +333,49 @@ def _join(a: str, b: str) -> str:
     return a + b
 
 
+# 「快满」的范围：比满行窄 12 个半角（6 个汉字）以内。
+NEAR_FULL_SLACK = 12
+# 可以作段尾的行尾字符。冒号算：「雷军说：」后面常另起一段引语。
+SENTENCE_END = set("。！？…”’）」』：；.!?:;)")
+
+
+def _line_end(ln: str) -> str:
+    """行尾最后一个可见字符。网页打印的 PDF 行尾常带图标字体的私用区字符（U+E91A 等），一并去掉。"""
+    t = ln.rstrip()
+    while t and (t[-1].isspace() or unicodedata.category(t[-1]) == "Co"):
+        t = t[:-1]
+    return t[-1:]
+
+
 def reflow(pages: list[list[str]]) -> str:
     """把按版面折行的文字还原成段落，每页开头插入页码锚点。
 
     段落跨页时锚点嵌在段落中间，段落本身不被切断。
     判据是行宽：满宽的行继续下一行，窄行结束段落。满宽行恰好是段末时会和下一段粘在一起，
     这是已知误差，换成按句末标点判断会把大量跨行句子切断，更糟。
+    句末标点只用来否决：比满行窄、但窄得不多（NEAR_FULL_SLACK 以内）且行尾不是句末标点的行，仍接下一行。
+    两端对齐排版的满行字数随标点挤压浮动 2–3 个字（《一往无前》满行 29–32 字），
+    行尾放不下的英文词、数字串整个挪到下一行也会让上一行变短（「被称作 / MIUI。」）。
+    下一行若是不带句末标点的窄行（小标题），不否决：张宏涛那本的「……采访时如是说 / 背景介绍」、
+    华为讲话里没说完的句子后紧跟小标题，都是真分段。
     """
-    threshold = full_line_width(pages) - 4
+    full = full_line_width(pages)
+    threshold = full - 4
+    flat = [(pno, ln) for pno, page in enumerate(pages, start=1) for ln in page]
+
+    def ends_paragraph(i: int) -> bool:
+        ln = flat[i][1]
+        w = visual_width(ln)
+        if w >= threshold:
+            return False
+        if w < full - NEAR_FULL_SLACK or _line_end(ln) in SENTENCE_END:
+            return True
+        nxt = flat[i + 1][1] if i + 1 < len(flat) else ""
+        return visual_width(nxt) < threshold and _line_end(nxt) not in SENTENCE_END
+
     paragraphs: list[str] = []
     buf = ""
+    i = 0
     for pno, page in enumerate(pages, start=1):
         marker = PAGE_MARKER.format(pno)
         if buf:
@@ -351,9 +384,10 @@ def reflow(pages: list[list[str]]) -> str:
             paragraphs.append(marker)
         for ln in page:
             buf = _join(buf, ln) if buf and not buf.endswith("-->") else buf + ln
-            if visual_width(ln) < threshold:
+            if ends_paragraph(i):
                 paragraphs.append(buf)
                 buf = ""
+            i += 1
     if buf:
         paragraphs.append(buf)
     return "\n\n".join(paragraphs) + "\n"
