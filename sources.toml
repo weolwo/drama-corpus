@@ -1,0 +1,223 @@
+# 素材登记表：本仓库唯一的事实来源。
+#
+# - 每条 [[source]] 对应 raw/ 下的一个原始文件；raw/ 不进 git（体积大、版权受限），
+#   只在本机保留。换机器时按 path 放回原文件，`python3 scripts/corpus.py verify` 会按 sha256 核对。
+# - sha256 是钉死的：原文件换了版本，抽取结果就不再对应，必须重新登记，不能只改文件。
+# - status 取值见 scripts/corpus.py 的 Status 枚举：
+#     extracted      已抽出文本，生成物在 corpus/text/<id>.md
+#     needs_ocr      扫描版，没有文字层，待 OCR
+#     needs_asr      视频/音频，待语音转写
+#     duplicate      与 duplicate_of 指向的条目内容相同，不单独抽取
+# - perspective 说明这份素材是谁的叙述，供改编时区分"当事人自述 / 第三方传记 / 媒体观点 / 网传未证实"。
+#   素材里的说法不等于事实，涉及真实人物和企业，改编时以此字段判断可信度和立场。
+# - 网页文章的 clean.* 规则只对钉死的这一份 PDF 成立；测试会断言每条规则至少命中一次，
+#   命中 0 次说明原文件或 pdftotext 输出变了，要回来重看规则。
+
+# ---------------------------------------------------------------- 书籍
+
+[[source]]
+id = "book-xiaomi-chuangye-sikao"
+title = "小米创业思考"
+authors = ["雷军（口述）", "徐洁云（整理）"]
+publisher = "中信出版集团"
+kind = "book"
+perspective = "当事人自述"
+notes = "雷军以第一人称复盘小米十年（低谷、重回增长、造车决定），附录收录 5 篇雷军内部信/演讲。官方叙事，适合取台词口吻与关键决策时点。"
+path = "raw/books/小米创业思考.pdf"
+sha256 = "528a95aa3e84e9cb63d6a749a1f3789e6efd2e89649f9cf0c216bd1388537494"
+status = "extracted"
+
+[[source]]
+id = "book-leijun-fengkou-chenrun"
+title = "雷军传：站在风口上"
+authors = ["陈润"]
+kind = "book"
+perspective = "第三方传记"
+notes = "按时间线写到小米早期，附录有雷军大事年表，适合搭人物时间线。"
+path = "raw/books/雷军传：站在风口上 (陈润).pdf"
+sha256 = "60b0c60c8398d3ff0e97263f4204ce477de5977a450e08e6697aea6bac8ad00d"
+status = "extracted"
+
+[[source]]
+id = "book-leijun-jinshan-xiaomi-chuyaling"
+title = "雷军：从金山软件到小米手机"
+authors = ["褚亚玲"]
+publisher = "中国铁道出版社"
+published = "2013-08"
+isbn = "978-7-113-16685-4"
+kind = "book"
+perspective = "第三方传记"
+path = "raw/books/雷军：从金山软件到小米手机-_褚亚玲_.pdf"
+sha256 = "655676300cade74e207b60a3b41684390a13379f861c0d0116467b629973e6e5"
+status = "extracted"
+
+[[source]]
+id = "book-leijun-nuli-zhanghongtao"
+title = "雷军：我比别人多努力了一点点"
+authors = ["张宏涛（编著）"]
+publisher = "浙江大学出版社"
+published = "2015-08"
+isbn = "978-7-308-14654-8"
+kind = "book"
+perspective = "第三方传记"
+notes = "每节固定为「背景介绍 / 思考与启示」两段式，偏励志读物；引用了不少雷军博文原话。"
+path = "raw/books/雷军 我比别人多努力了一点点 (张宏涛).pdf"
+sha256 = "b988c2d91e3932fb96de14bf1e2a4f69a2f8584c41be30521db5a91a52446021"
+status = "extracted"
+
+[[source]]
+id = "book-leijun-shunshi-caiwen"
+title = "顺势而为：雷军传"
+authors = ["采文"]
+isbn = "9787548418870"
+kind = "book"
+perspective = "第三方传记"
+notes = "小标题多为人物原话或场景（「烤鸭谈判」「雷五万」等），场景感强，适合拆分镜。"
+path = "raw/books/顺势而为：雷军传-_采文_.pdf"
+sha256 = "5e02f4c479b005b5f75992ee09fda6e0f5916fa9bd901dc9cb84822a3650e3a2"
+status = "extracted"
+
+[[source]]
+id = "book-leijun-shunshi-caiwen-alt"
+title = "顺势而为：雷军传（另一转换版本）"
+authors = ["采文"]
+kind = "book"
+perspective = "第三方传记"
+# 两份 PDF 去空白后字数为 139175 / 139195；逐字 diff 只差目录位置（本份在前、正本在后）
+# 和一行「版权所有 侵权必究」，是同一本书的两次 calibre 转换。保留有版权页和 ISBN 的那份作为正本。
+notes = "与正本同一本书，不单独抽取。"
+path = "raw/books/顺势而为：雷军传.pdf"
+sha256 = "d76fff552a3f7b48a6cd4417acd7f46b8bc759b939ce99ca1d29fc3ea8c5334a"
+status = "duplicate"
+duplicate_of = "book-leijun-shunshi-caiwen"
+
+[[source]]
+id = "book-xiaomi-zhi-dao"
+title = "小米之道"
+authors = ["克莱·舍基（Clay Shirky）"]
+publisher = "浙江人民出版社 / 湛庐文化"
+published = "2017-10"
+original_title = "Little Rice: Smartphones, Xiaomi, and the Chinese Dream"
+kind = "book"
+perspective = "外国学者分析"
+notes = "商业分析视角，场景少，适合提供外部评价与行业背景台词。"
+path = "raw/books/小米之道.pdf"
+sha256 = "df66503fbfd4af57d6b58ddfdabb6fd5241e96917cec632162bbc204c6ec4055"
+status = "extracted"
+
+[[source]]
+id = "book-leijun-chuangye-meiyou-shijianbiao"
+title = "雷军：创业没有时间表"
+authors = []
+kind = "book"
+perspective = "第三方传记"
+# 超星/读秀扫描件（pdfinfo Creator=DuXiu/SuperStar），274 页无文字层，pdftotext 抽出 0 字。
+notes = "扫描版，作者与出版信息待 OCR 后从版权页补全。"
+path = "raw/books/雷军 创业没有时间表.pdf"
+sha256 = "4fdfc47f7c8f437603f3f8a11d4c5ea9b6c06ebc6f3c1c8cb90e94dd55505d1f"
+status = "needs_ocr"
+
+# ---------------------------------------------------------------- 网页文章
+
+[[source]]
+id = "article-huawei-yuchengdong-neibu-jianghua"
+title = "华为内部讲话视频疯传，内容太劲爆：干掉它们！"
+authors = ["智驾最前沿（转载自电动知家）"]
+publisher = "万维读者网 finance.creaders.net"
+published = "2022-02-17"
+url = "https://finance.creaders.net/2022/02/17/2453013.html"
+kind = "article"
+perspective = "网传未证实"
+notes = "据网传视频整理的余承东内部讲话，原文注明「未经本人确认」；含 2019 年雷军与余承东早餐对话的转述，属单方说法。"
+path = "raw/articles/华为内部讲话视频疯传，内容太劲爆：干掉它们！-世界财经-万维读者网（电脑版）.pdf"
+sha256 = "5891d479c0e49a828218a97f5064206d86722f70589a79eab21e749c39a3dbba"
+status = "extracted"
+
+[source.clean]
+body_start = "^近日，网上流传"
+body_end = "我们将及时处理。$"
+# 页间夹着的侧栏（排行榜、博客榜），首尾行在这份 PDF 里固定。
+drop_blocks = [
+  ["^https://finance\\.creaders\\.net/", "^华为内部讲话视频疯传.*（电脑版）$"],
+  ["^日记治国", "^溪谷闲人$"],
+]
+drop_lines = ["^\"$"]
+
+[[source]]
+id = "article-xiaomi-majia-shi"
+title = "万字小米骂架史"
+authors = ["财经无忌"]
+publisher = "新浪财经（手机新浪网）"
+published = "2020-02-21"
+url = "https://finance.sina.cn/stock/relnews/hk/2020-02-21/detail-iimxyqvz4575695.d.html"
+kind = "article"
+perspective = "媒体观点"
+notes = "自媒体评论文章，立场明显偏批评；梳理了雷军/小米高管与周鸿祎、友商的历次微博论战，冲突线索集中。"
+path = "raw/articles/万字小米骂架史_手机新浪网.pdf"
+sha256 = "6164718c2d710d9949ea93ce8fe9bd435292d1beeab991a270363b27ad1b5c0a"
+status = "extracted"
+
+[source.clean]
+body_start = "^原标题：万字小米骂架史"
+body_end = "^编辑/emily$"
+drop_blocks = []
+# 浏览器打印时每页插入的浮层文字，会切进句子中间，按整行删除。
+drop_lines = [
+  "^打开新浪新闻( 发现更多精彩)?$",
+  "^发现更多精彩$",
+  "^扫一扫$",
+  "^查看更多热点$",
+  "^说说你的看法$",
+  "^355$",
+  "^https://finance\\.sina\\.cn/",
+  "^\\d+/20$",
+  "^2026/12/20 12:42$",
+  "^万字小米骂架史_手机新浪网$",
+]
+
+# ---------------------------------------------------------------- 视频
+
+[[source]]
+id = "video-yangcai-zhuanfang-leijun"
+title = "央财专访雷军"
+kind = "video"
+perspective = "当事人自述"
+notes = "B 站下载，37 分钟访谈。"
+path = "raw/videos/4.央财专访雷军.mp4"
+sha256 = "779dae8b66ca99f14530d03c27405a46d6f8e52158027d8e4ebf6d71847ba124"
+status = "needs_asr"
+
+[[source]]
+id = "video-xiaomi-neibu-jilupian"
+title = "小米内部纪录片"
+kind = "video"
+perspective = "官方纪录"
+notes = "B 站下载，31 分钟。"
+path = "raw/videos/8.小米内部纪录片.mp4"
+sha256 = "5105ca712428b6143d5303d58a133adbe5d3fe2673e85d78289585a0477a4530"
+status = "needs_asr"
+
+[[source]]
+id = "video-leijun-huiying-yulun-21cbh"
+# 原文件名是 UUID，标题取自画面顶部字幕（一刀未剪 全程高能 / 雷军回应小米近期舆论问题），
+# 出品方取自画面水印「21世纪经济报道视频」「21财经」。
+title = "雷军回应小米近期舆论问题（一刀未剪）"
+publisher = "21世纪经济报道 / 21财经"
+kind = "video"
+perspective = "当事人自述"
+notes = "竖屏 19 分钟，雷军与另一位嘉宾同场；画面底部有话题条：绿化带战神、关闭评论区、1300 公里只充一次电、200 公里瞬间刹停、有 7000 法务、小字问题。"
+path = "raw/videos/80bb928f-e484-4ed0-a32d-13f70e9944a8.mp4"
+sha256 = "52251b0a4c85d94bd47afef32cf3f46dbdfe9109388d60ad6b4f45b6bf89fafd"
+status = "needs_asr"
+
+[[source]]
+id = "video-xiaomi-fabuhui-jijin"
+# 原文件名是 UUID，标题按抽帧内容暂定：小米手环、小米笔记本等发布会现场，水印「交个朋友8」(B 站 UP 主)。
+title = "小米发布会片段集锦（暂定标题）"
+publisher = "B 站 UP 主「交个朋友8」"
+kind = "video"
+perspective = "官方纪录"
+notes = "7 分钟，标题为根据画面暂定，转写后核实。"
+path = "raw/videos/129401b2-1a6a-4fbb-a65b-f6e6b5e10c73.mp4"
+sha256 = "2dacc1104e14240dfeb47e3cb852e7d1961a0e8dacf85121557127cd34a710d2"
+status = "needs_asr"
