@@ -6,7 +6,7 @@
 
 ```
 sources.toml              素材登记表，唯一的事实来源：每份素材的出处、立场、sha256、处理状态
-raw/                      原始文件（PDF、视频、截图），不进 git，只在本机
+raw/                      原始文件（PDF、网页 HTML、纯文本、视频、截图），不进 git，只在本机
 corpus/text/<id>.md           可读全文：书、文章、截图、视频转写都在这里（生成物，勿手改）
 corpus/text/<id>.screen.md    视频画面上的图文，按屏分段（生成物）
 corpus/transcripts/<id>.srt   语音转写字幕；<id>.hardsub.srt 是画面字幕 OCR 整理出的字幕（生成物）
@@ -26,6 +26,7 @@ tests/                    守卫测试
 | 素材 | 路径 | 命令 |
 |---|---|---|
 | 有文字层的 PDF | raw → `corpus/text/` | `python3 scripts/corpus.py extract` |
+| 网页 HTML、纯文本 | raw → `corpus/text/`（整篇记为 p.1） | 同上；HTML 要写 `[source.html] container`（正文区元素的 class） |
 | 扫描件、截图 | raw → `corpus/ocr/*.jsonl` → `corpus/text/` | `.venv/bin/python scripts/ocr.py --id X`，再 `corpus.py build` |
 | 视频语音 | raw → `corpus/asr/*.jsonl` → `corpus/text/` + `corpus/transcripts/` | `.venv/bin/python scripts/transcribe.py --id X`，再 `corpus.py build` |
 | 视频画面字幕 | raw → `corpus/hardsub/*.jsonl` → `*.hardsub.srt` + `corpus/compare/` | `ocr.py --hardsub --id X`（需 `[source.hardsub]`） |
@@ -75,7 +76,7 @@ uv pip sync --python .venv/bin/python requirements.txt
 
 1. 原始文件放进 `raw/<books|articles|videos|images>/`。
 2. 在 `sources.toml` 加一条 `[[source]]`（`sha256sum` 算校验和），填 `perspective`。
-3. 按上面的流水线跑对应命令，把 `status` 改成完成后的值（`extracted` / `ocred` / `transcribed`）；网页打印的 PDF 还要写 `[source.clean]` 规则。
+3. 按上面的流水线跑对应命令，把 `status` 改成完成后的值（`extracted` / `ocred` / `transcribed`）；网页打印的 PDF 还要写 `[source.clean]` 规则，网页 HTML 原件写 `[source.html] container`。
 4. 跑测试。
 
 ## 改编须知

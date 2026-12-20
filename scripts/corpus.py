@@ -23,6 +23,7 @@ import dataclasses
 import difflib
 import enum
 import hashlib
+import html.parser
 import json
 import re
 import subprocess
@@ -96,6 +97,7 @@ class Source:
     hardsub_band: tuple[float, float] | None  # 画面字幕的纵向区域（占画面高度比例）；None = 没有压制字幕
     onscreen_fps: int | None  # 画面图文整帧 OCR 的抽帧率；None = 不做
     has_speech: bool  # False = 只有配乐、没有人声（sources.toml 写 speech = false），转写应为空
+    html_container: str | None  # 网页原件（.html）正文所在元素的 class；只对 .html 原件有意义
 
     @property
     def screen_path(self) -> Path:
@@ -144,7 +146,7 @@ _DESCRIPTIVE_KEYS = {
     "authors", "publisher", "published", "isbn", "url", "notes", "original_title",
 }
 _REQUIRED_KEYS = {"id", "title", "kind", "perspective", "path", "sha256", "status"}
-_OPTIONAL_KEYS = {"duplicate_of", "clean", "hardsub", "onscreen", "speech"}
+_OPTIONAL_KEYS = {"duplicate_of", "clean", "hardsub", "onscreen", "speech", "html"}
 
 
 def load_sources(manifest: Path = MANIFEST) -> list[Source]:
@@ -167,8 +169,10 @@ def load_sources(manifest: Path = MANIFEST) -> list[Source]:
             target = by_id.get(s.duplicate_of)
             if target is None or target.status is Status.DUPLICATE:
                 raise ValueError(f"{s.id}: duplicate_of 必须指向一个非 duplicate 的已登记条目")
-        if (s.clean is not None) != (s.kind is Kind.ARTICLE and s.status is Status.EXTRACTED):
-            raise ValueError(f"{s.id}: 只有已抽取的网页文章需要且必须有 [source.clean]")
+        # 清洗规则只给「网页打印成的 PDF」用：pdftotext 会带出导航、广告、评论区。HTML 原件靠 [source.html] 取正文区，纯文本原件本身就是正文。
+        needs_clean = s.kind is Kind.ARTICLE and s.status is Status.EXTRACTED and s.path.suffix == ".pdf"
+        if (s.clean is not None) != needs_clean:
+            raise ValueError(f"{s.id}: 只有已抽取、原件是 PDF 的网页文章需要且必须有 [source.clean]")
         if s.hardsub_band is not None and s.kind is not Kind.VIDEO:
             raise ValueError(f"{s.id}: 只有视频能配 [source.hardsub]")
         if s.onscreen_fps is not None and s.kind is not Kind.VIDEO:
@@ -205,6 +209,10 @@ def _parse_source(e: dict) -> Source:
         if not 0 <= lo < hi <= 1:
             raise ValueError(f"{sid}: hardsub.band 要满足 0 ≤ 下沿 < 上沿 ≤ 1")
         band = (float(lo), float(hi))
+    html_container = e["html"]["container"] if "html" in e else None
+    is_html = e["path"].endswith(".html")
+    if is_html != (html_container is not None):
+        raise ValueError(f"{sid}: .html 原件必须写 [source.html] container，其他原件不能写")
     has_speech = e.get("speech", True)
     if not isinstance(has_speech, bool):
         raise ValueError(f"{sid}: speech 只能是 true / false")
@@ -226,6 +234,7 @@ def _parse_source(e: dict) -> Source:
         hardsub_band=band,
         onscreen_fps=onscreen_fps,
         has_speech=has_speech,
+        html_container=html_container,
     )
 
 
@@ -414,6 +423,78 @@ def render(source: Source, pages: list[list[str]], tool_version: str) -> str:
     return _document(source, extra, "extract", reflow(pages))
 
 
+# ---------------------------------------------------------------- 网页 / 纯文本原件 → 段落
+
+# 网页、纯文本没有分页：整篇记为第 1 页，开头放 <!-- p.1 --> 锚点，引用方式与 PDF 文章一致（id + p.1）。
+
+_HTML_BLOCKS = {"p", "div", "br", "li", "tr", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote"}
+_HTML_VOID = {"br", "img", "hr", "meta", "link", "input", "wbr"}
+
+
+class _ContainerText(html.parser.HTMLParser):
+    """收集 class 含指定名字的第一个元素里的文字；块级标签处断段。"""
+
+    def __init__(self, container: str):
+        super().__init__(convert_charrefs=True)
+        self.container = container
+        self.depth = 0  # >0 表示在容器内；容器之后的同名元素不再收
+        self.done = False
+        self.buf: list[str] = []
+        self.paragraphs: list[str] = []
+
+    def _flush(self) -> None:
+        text = re.sub(r"\s+", " ", "".join(self.buf)).strip()
+        if text:
+            self.paragraphs.append(text)
+        self.buf = []
+
+    def handle_starttag(self, tag, attrs):
+        if self.depth:
+            if tag in _HTML_BLOCKS:
+                self._flush()
+            if tag not in _HTML_VOID:
+                self.depth += 1
+        elif not self.done and self.container in (dict(attrs).get("class") or "").split():
+            self.depth = 1
+
+    def handle_endtag(self, tag):
+        if not self.depth or tag in _HTML_VOID:
+            return
+        if tag in _HTML_BLOCKS:
+            self._flush()
+        self.depth -= 1
+        if self.depth == 0:
+            self._flush()
+            self.done = True
+
+    def handle_data(self, data):
+        if self.depth:
+            self.buf.append(data)
+
+
+def html_paragraphs(page: str, container: str) -> list[str]:
+    """网页原件 → 正文段落。只取 class 含 container 的元素（如爱思想的 article-content），站点导航、评论、版权声明都在它外面。"""
+    p = _ContainerText(container)
+    p.feed(page)
+    p.close()
+    if not p.done or not p.paragraphs:
+        raise ValueError(f"网页里没找到 class 含 {container!r} 的正文区，或正文为空")
+    return p.paragraphs
+
+
+def text_paragraphs(text: str) -> list[str]:
+    """纯文本原件 → 段落：一行一段，去掉首尾空白（含全角缩进「　　」），丢掉空行。"""
+    paras = [ln.strip() for ln in text.splitlines() if ln.strip()]
+    if not paras:
+        raise ValueError("纯文本原件是空的")
+    return paras
+
+
+def render_single_page(source: Source, paragraphs: list[str], what: str) -> str:
+    extra = {"pages": 1, "generator": f"scripts/corpus.py extract（{what}）"}
+    return _document(source, extra, "extract", PAGE_MARKER.format(1) + "\n\n" + "\n\n".join(paragraphs) + "\n")
+
+
 def parse_front_matter(text: str) -> dict:
     m = re.match(r"^---\n(.*?)\n---\n", text, re.S)
     if not m:
@@ -432,11 +513,19 @@ def extract_text(source: Source) -> tuple[str, CleanReport | None]:
     actual = sha256_of(source.path)
     if actual != source.sha256:
         raise ValueError(f"{source.id}: 原始文件 sha256 不符（登记 {source.sha256}，实际 {actual}）")
-    pages = drop_page_numbers(pdf_pages(source.path))
-    report = None
-    if source.clean is not None:
-        pages, report = clean_article(pages, source.clean)
-    return render(source, pages, pdftotext_version()), report
+    suffix = source.path.suffix
+    if suffix == ".pdf":
+        pages = drop_page_numbers(pdf_pages(source.path))
+        report = None
+        if source.clean is not None:
+            pages, report = clean_article(pages, source.clean)
+        return render(source, pages, pdftotext_version()), report
+    if suffix == ".html":
+        paras = html_paragraphs(source.path.read_text(encoding="utf-8"), source.html_container)
+        return render_single_page(source, paras, f"网页正文区 .{source.html_container}"), None
+    if suffix == ".txt":
+        return render_single_page(source, text_paragraphs(source.path.read_text(encoding="utf-8")), "纯文本"), None
+    raise ValueError(f"{source.id}: 不认识的原件格式 {suffix}")
 
 
 def write_text_file(source: Source) -> Path:

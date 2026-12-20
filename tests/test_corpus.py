@@ -18,6 +18,7 @@ from corpus import Kind, Status  # noqa: E402
 
 SOURCES = corpus.load_sources()
 EXTRACTED = [s for s in SOURCES if s.status is Status.EXTRACTED]
+EXTRACTED_PDF = [s for s in EXTRACTED if s.path.suffix == ".pdf"]
 WITH_TEXT = [s for s in SOURCES if s.has_text]
 BUILT = [s for s in SOURCES if s.status in (Status.OCRED, Status.TRANSCRIBED)]
 PAGED = [s for s in WITH_TEXT if s.status in (Status.EXTRACTED, Status.OCRED)]
@@ -264,6 +265,29 @@ class AsrRenderRuleTest(unittest.TestCase):
         self.assertEqual([corpus._is_low_conf(x) for x in segs], [False, True, True])
 
 
+class WebTextRuleTest(unittest.TestCase):
+    PAGE = """<html><body><div class="nav"><p>首页 法学</p></div>
+<div id="content2"><div class="article-content big">
+<p>\t<br /></p>
+<p>\t任总：第一段，<b>加粗</b>也算同一段。</p>
+<div>块里的字&nbsp;单独成段</div>
+<p>第三段<br/>换行后另起一段</p>
+</div></div>
+<p>进入专题：华为</p><div class="article-content"><p>页面后面同名的推荐区</p></div></body></html>"""
+
+    def test_html_takes_only_first_container_and_splits_on_blocks(self):
+        self.assertEqual(corpus.html_paragraphs(self.PAGE, "article-content"),
+                         ["任总：第一段，加粗也算同一段。", "块里的字 单独成段", "第三段", "换行后另起一段"])
+
+    def test_html_without_container_fails(self):
+        with self.assertRaises(ValueError):
+            corpus.html_paragraphs(self.PAGE, "article-body")
+
+    def test_text_one_paragraph_per_line_with_fullwidth_indent_removed(self):
+        self.assertEqual(corpus.text_paragraphs("标题\n\n　　问：怎么看？\n　　答：干就完了。\n"),
+                         ["标题", "问：怎么看？", "答：干就完了。"])
+
+
 class ReflowRuleTest(unittest.TestCase):
     """重排规则的固定样例。行宽 30 个汉字 = 60 半角。"""
 
@@ -339,7 +363,8 @@ class RawFileTest(unittest.TestCase):
     @unittest.skipUnless(HAS_PDFTOTEXT, "没装 pdftotext")
     def test_reflow_loses_no_characters(self):
         # 重排只动换行，不增删字符：除去空白和锚点后，与清洗后的逐页文本完全相同。
-        for s in EXTRACTED:
+        self.assertGreater(len(EXTRACTED_PDF), 0)
+        for s in EXTRACTED_PDF:
             with self.subTest(s.id):
                 pages = corpus.drop_page_numbers(corpus.pdf_pages(s.path))
                 if s.clean is not None:

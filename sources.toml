@@ -194,6 +194,59 @@ drop_lines = [
   "^万字小米骂架史_手机新浪网$",
 ]
 
+
+[[source]]
+id = "article-renzhengfei-20190521-caifang-jiyao"
+# 标题、日期取自页面标题与导语「本纪要为2019年5月21日……接受数家中国媒体采访全程纪要，纪要内容由华为官方整理」。
+title = "任正非：2019年5月21日接受采访全程纪要"
+authors = ["华为（官方整理）"]
+publisher = "爱思想 aisixiang.com（转载）"
+published = "2019-05-22"
+url = "https://www.aisixiang.com/data/116422.html"
+kind = "article"
+perspective = "当事人自述"
+notes = "华为被列入实体清单后第 6 天，任正非答数家中国媒体 42 问：备胎芯片、美国禁令、5G、接班与一票否决权。官方整理稿。"
+# 原件是 2026-12-21 用 curl 存下的网页 HTML，正文在 div.article-content 里；published 取页面「更新时间：2019-05-22」。
+path = "raw/articles/爱思想-116422-任正非2019年5月21日接受采访全程纪要.html"
+sha256 = "b6d2f014ec8631521b8984f66b4095e890b0218c39550bbb50b8d7a8bbbdeaaf"
+status = "extracted"
+
+[source.html]
+container = "article-content"
+
+[[source]]
+id = "article-renzhengfei-20210508-jinpai-yuangong"
+# 副标题「——2021年5月8日」在页面标题下方，正文区之外。
+title = "任正非：与2020年金牌员工代表座谈会上的讲话（2021年5月8日）"
+authors = ["任正非"]
+publisher = "爱思想 aisixiang.com（转载）"
+published = "2021-05-08"
+url = "https://www.aisixiang.com/data/127155.html"
+kind = "article"
+perspective = "当事人自述"
+notes = "华为内部座谈，13 位金牌员工提问、任正非作答：海外艰苦地区待遇、科学/技术/工程之分、鲲鹏、去「游击队」作风。"
+# 原件是 2026-12-21 用 curl 存下的网页 HTML，正文在 div.article-content 里。
+path = "raw/articles/爱思想-127155-任正非与2020年金牌员工代表座谈会上的讲话.html"
+sha256 = "20ed1ac39d6eccd9f08cc4d6e518b8c5e80e6ff85d769b26c6daeb628e3be300"
+status = "extracted"
+
+[source.html]
+container = "article-content"
+
+[[source]]
+id = "article-renmin-ribao-20250610-duihua-renzhengfei"
+title = "国家越开放，会促使我们更加进步——对话任正非"
+authors = ["胡健", "陈家兴"]
+publisher = "《人民日报》2025年06月10日 第 01 版"
+published = "2025-06-10"
+kind = "article"
+perspective = "当事人自述"
+notes = "人民日报记者在华为深圳总部专访任正非：芯片落后一代、用数学补物理、基础研究投入（年研发 1800 亿中约 600 亿不考核）、人工智能。"
+# 原件是用户在对话里贴来的正文，原样存为 UTF-8 纯文本（2026-12-21）；没有网页原件和链接。
+path = "raw/articles/人民日报-2025-06-10-对话任正非.txt"
+sha256 = "6a319981b091154b66d0b9a3701c9fa191505b1103a32d090abb3fb3cc12f158"
+status = "extracted"
+
 # ---------------------------------------------------------------- 视频
 
 [[source]]
@@ -386,6 +439,7 @@ status = "transcribed"
 [source.onscreen]
 # 画面图文（标题条、幻灯片、图表、日期条等）：整帧 OCR，每秒 1 帧；有 hardsub.band 的，字幕区在排版时排除。
 fps = 1
+
 
 # ---------------------------------------------------------------- 截图
 # 社交平台截图可被编辑、断章，默认 perspective 记为「网传未证实」，即使截图里是当事人账号。
