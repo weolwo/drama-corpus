@@ -188,7 +188,7 @@ perspective = "当事人自述"
 notes = "B 站下载，37 分钟访谈。"
 path = "raw/videos/4.央财专访雷军.mp4"
 sha256 = "779dae8b66ca99f14530d03c27405a46d6f8e52158027d8e4ebf6d71847ba124"
-status = "needs_asr"
+status = "transcribed"
 
 [source.onscreen]
 # 画面图文（标题条、幻灯片、图表、日期条等）：整帧 OCR，每秒 1 帧；有 hardsub.band 的，字幕区在排版时排除。
@@ -202,7 +202,7 @@ perspective = "官方纪录"
 notes = "B 站下载，31 分钟。"
 path = "raw/videos/8.小米内部纪录片.mp4"
 sha256 = "5105ca712428b6143d5303d58a133adbe5d3fe2673e85d78289585a0477a4530"
-status = "needs_asr"
+status = "transcribed"
 
 [source.hardsub]
 # 画面字幕所在的纵向区域（占画面高度的比例），按均匀抽 16 帧整帧 OCR 的结果定：对白字幕在 0.84–0.90；画面上的邮件、图表等图文不在区域内。
@@ -224,7 +224,7 @@ perspective = "当事人自述"
 notes = "竖屏 19 分钟，雷军与另一位嘉宾同场；画面底部有话题条：绿化带战神、关闭评论区、1300 公里只充一次电、200 公里瞬间刹停、有 7000 法务、小字问题。"
 path = "raw/videos/80bb928f-e484-4ed0-a32d-13f70e9944a8.mp4"
 sha256 = "52251b0a4c85d94bd47afef32cf3f46dbdfe9109388d60ad6b4f45b6bf89fafd"
-status = "needs_asr"
+status = "transcribed"
 
 [source.hardsub]
 # 画面字幕所在的纵向区域（占画面高度的比例），按均匀抽 16 帧整帧 OCR 的结果定：对白字幕在 0.59–0.63，偶有第二行到 0.72；顶部标题条和底部话题条在区域外。
@@ -244,7 +244,7 @@ perspective = "官方纪录"
 notes = "7 分钟，标题为根据画面暂定，转写后核实。"
 path = "raw/videos/129401b2-1a6a-4fbb-a65b-f6e6b5e10c73.mp4"
 sha256 = "2dacc1104e14240dfeb47e3cb852e7d1961a0e8dacf85121557127cd34a710d2"
-status = "needs_asr"
+status = "transcribed"
 
 [source.hardsub]
 # 画面字幕所在的纵向区域（占画面高度的比例），按均匀抽 16 帧整帧 OCR 的结果定：对白字幕在 0.85–0.92；画面中部有大量参数图表，不在区域内。
@@ -264,7 +264,7 @@ perspective = "当事人自述"
 notes = "51 秒剪辑，带二创贴纸和字幕；董明珠对竞争对手的公开指责，属一方说法。"
 path = "raw/videos/ab13b74d-43fc-4111-a542-78ade166876c.mp4"
 sha256 = "c2e04fa64d1a8840f62cc416034b64c194409733fc97745760f4eb2d44c6b55f"
-status = "needs_asr"
+status = "transcribed"
 
 [source.hardsub]
 # 画面字幕所在的纵向区域（占画面高度的比例），按均匀抽 16 帧整帧 OCR 的结果定：对白字幕在 0.83–0.90；开头几秒的人名条「SB·周富源」也落在区域内。
@@ -284,7 +284,7 @@ perspective = "当事人自述"
 notes = "68 秒片段。"
 path = "raw/videos/6025f3ca-1ae8-4131-bbd8-03f9bd5d7d97.mp4"
 sha256 = "46e634e1ddd86c737acbcb7f1e4c535f1a0f8ede4f741e0289d643e2552e6dcf"
-status = "needs_asr"
+status = "transcribed"
 
 [source.hardsub]
 # 画面字幕所在的纵向区域（占画面高度的比例），按均匀抽 16 帧整帧 OCR 的结果定：对白字幕在 0.88–0.94；右下角「遇见大咖」台标与区域重叠，识别分数 0.56–0.78，靠置信度阈值滤掉。
@@ -303,7 +303,7 @@ perspective = "当事人自述"
 notes = "7 分钟。"
 path = "raw/videos/7bf95cbb-a48f-47c7-854e-97a3bbfd8a7b.mp4"
 sha256 = "e85d276c61e08415f59b9f59bdc6ac1c429ee12ff586b2d1cf51ca31d9495102"
-status = "needs_asr"
+status = "transcribed"
 
 [source.hardsub]
 # 画面字幕所在的纵向区域（占画面高度的比例），按均匀抽 16 帧整帧 OCR 的结果定：对白字幕在 0.87–0.96。
@@ -323,7 +323,7 @@ perspective = "当事人自述"
 notes = "75 秒。"
 path = "raw/videos/38a39553-54d6-4b34-b1bf-d6a5df264539.mp4"
 sha256 = "9c081b7d0c2f087d6d49b6a0067af1c08c7ded253a5bdb4141ee53ea5c70d920"
-status = "needs_asr"
+status = "transcribed"
 
 [source.hardsub]
 # 画面字幕所在的纵向区域（占画面高度的比例），按均匀抽 16 帧整帧 OCR 的结果定：对白字幕在 0.74–0.82（画面上下有黑边）。
@@ -343,7 +343,7 @@ perspective = "当事人自述"
 notes = "2 分钟。"
 path = "raw/videos/1b5fe285-97bc-4b31-97ff-501846da6b6c.mp4"
 sha256 = "4394756edf7323ee1bb8c839931d831b17a41de9ebc3002a7bf9743a38294398"
-status = "needs_asr"
+status = "transcribed"
 
 [source.hardsub]
 # 画面字幕所在的纵向区域（占画面高度的比例），按均匀抽 16 帧整帧 OCR 的结果定：对白字幕在 0.94–1.00，贴着画面底边。
@@ -360,10 +360,12 @@ title = "宴会现场片段（5 月 14 日公布，暂定标题）"
 publisher = "B 站 UP 主「鹤林文」"
 kind = "video"
 perspective = "官方纪录"
-notes = "67 秒。"
+notes = "67 秒，只有配乐、没有人声；文字内容全在画面上，见 corpus/text/video-yanhui-xianchang-0514.screen.md。"
+# 没有人声：开 VAD 转写为空；关掉 VAD 只得到「请不吝点赞 订阅 转发」「中文字幕 李宗盛」这类配乐上的典型幻听（2026-12-20 实测）。
+speech = false
 path = "raw/videos/1b50ef42-760d-47b0-95c2-a7259370ff6c.mp4"
 sha256 = "10b58b81ff79c5ecec1fe834497d4d1c8e7c382b5a78063e9a0e6cc6a00ed1e2"
-status = "needs_asr"
+status = "transcribed"
 
 [source.onscreen]
 # 画面图文（标题条、幻灯片、图表、日期条等）：整帧 OCR，每秒 1 帧；有 hardsub.band 的，字幕区在排版时排除。

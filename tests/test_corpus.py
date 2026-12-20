@@ -93,7 +93,10 @@ class GeneratedTextTest(unittest.TestCase):
             with self.subTest(s.id):
                 text = s.text_path.read_text(encoding="utf-8")
                 n = len(_strip_markup(text))
-                if s.kind is Kind.VIDEO:
+                if s.kind is Kind.VIDEO and not s.has_speech:
+                    # 登记为没有人声：转写必须为空。哪天换模型、改参数转出了字，多半是在配乐上幻听，要回来看。
+                    self.assertEqual(corpus.parse_front_matter(text)["segments"], 0)
+                elif s.kind is Kind.VIDEO:
                     self.assertGreater(n, 0.5 * corpus.parse_front_matter(text)["duration"])
                 else:
                     self.assertGreater(n, floor[s.kind])
@@ -216,6 +219,24 @@ class ScreenRuleTest(unittest.TestCase):
         self.assertEqual([(s["start"], s["end"]) for s in shots], [(1, 3.0), (3, 5.0)])
         self.assertEqual([b[4] for b in shots[0]["frame"]["lines"]], ["邮件一", "邮件二", "邮件三"])
 
+    def test_animated_watermark_variants_removed_as_one_cluster(self):
+        # 水印在右上角，逐帧识别成不同残缺写法，单看每种都不到 20%；画面中部每帧换一句不同的正文，不受影响。
+        variants = ["鹤林文bilibili", "鹤林文bil", "鹤林文l", "鹤林文", "鹤林文bilbi"]
+        bodies = ["发布会定在八月", "首席科学家任命", "研发投入上亿元", "为发烧而生", "供应链改由我管",
+                  "精品战略", "米粉节当天", "十周年演讲", "董事会决定", "印度市场第一"]
+        frames = [{"t": t * 2, "width": 848, "height": 480,
+                   "lines": [[700, 10, 840, 40, variants[t % 5], 0.95], [100, 200, 500, 230, bodies[t], 0.99]]}
+                  for t in range(10)]
+        shots = corpus.screens({"fps": 1, "duration": 20.0}, frames, None)
+        texts = [b[4] for sh in shots for b in sh["frame"]["lines"]]
+        self.assertEqual(texts, bodies)
+
+    def test_single_frame_fly_in_fragment_dropped(self):
+        frames = [self.frame(1, "绘制全球"), self.frame(3, "绘制全球互联网成长轨迹"), self.frame(4, "绘制全球互联网成长轨迹"),
+                  self.frame(6, "单独一帧但内容独立")]
+        shots = corpus.screens(self.META, frames, None)
+        self.assertEqual([b[4] for sh in shots for b in sh["frame"]["lines"]], ["绘制全球互联网成长轨迹", "单独一帧但内容独立"])
+
     def test_subtitle_band_excluded(self):
         frames = [self.frame(1, "图文"), self.frame(1, "对白字幕", y0=420)]
         frames = [{**frames[0], "lines": frames[0]["lines"] + frames[1]["lines"]}]
@@ -232,11 +253,15 @@ class AsrRenderRuleTest(unittest.TestCase):
         self.assertEqual(corpus._ts(65.4, srt=False), "00:01:05")
 
     def test_srt_and_low_confidence_flag(self):
-        segs = [{"start": 0.0, "end": 1.5, "text": "第一句,", "avg_logprob": -0.2, "no_speech_prob": 0.1},
-                {"start": 1.5, "end": 3.0, "text": "听不清", "avg_logprob": -1.3, "no_speech_prob": 0.1}]
-        self.assertEqual(corpus.render_srt(segs),
+        segs = [{"start": 0.0, "end": 1.5, "text": "第一句,", "avg_logprob": -0.2, "no_speech_prob": 0.9,
+                 "words": [[0.0, 0.5, "第一", 0.99], [0.5, 1.5, "句,", 0.95]]},
+                {"start": 1.5, "end": 3.0, "text": "听不清", "avg_logprob": -1.3, "no_speech_prob": 0.1, "words": []},
+                {"start": 3.0, "end": 4.0, "text": "全策全力", "avg_logprob": -0.3, "no_speech_prob": 0.1,
+                 "words": [[3.0, 3.5, "全策", 0.4], [3.5, 4.0, "全力", 0.9]]}]
+        self.assertEqual(corpus.render_srt(segs[:2]),
                          "1\n00:00:00,000 --> 00:00:01,500\n第一句，\n\n2\n00:00:01,500 --> 00:00:03,000\n听不清\n")
-        self.assertEqual([corpus._is_low_conf(x) for x in segs], [False, True])
+        # 第一段 no_speech_prob 高但文字可靠，不算低置信；第三段逐字概率均值 0.65 < 0.7。
+        self.assertEqual([corpus._is_low_conf(x) for x in segs], [False, True, True])
 
 
 class ReflowRuleTest(unittest.TestCase):

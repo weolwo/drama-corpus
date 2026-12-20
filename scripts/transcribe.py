@@ -4,7 +4,7 @@
     .venv/bin/python scripts/transcribe.py --id <id>
     .venv/bin/python scripts/transcribe.py --all       # 所有 status=needs_asr 的条目
 
-第一行是元数据（模型、模型版本号、解码参数），之后每段一条 {start, end, text, avg_logprob, no_speech_prob}。
+第一行是元数据（模型、模型版本号、解码参数），之后每段一条 {start, end, text, avg_logprob, no_speech_prob, words}，words 为 [[start, end, 字词, 概率]]。
 SRT 字幕和可读文本由 `corpus.py build` 从 jsonl 生成。
 """
 from __future__ import annotations

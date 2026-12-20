@@ -95,6 +95,7 @@ class Source:
     clean: CleanRules | None
     hardsub_band: tuple[float, float] | None  # 画面字幕的纵向区域（占画面高度比例）；None = 没有压制字幕
     onscreen_fps: int | None  # 画面图文整帧 OCR 的抽帧率；None = 不做
+    has_speech: bool  # False = 只有配乐、没有人声（sources.toml 写 speech = false），转写应为空
 
     @property
     def screen_path(self) -> Path:
@@ -143,7 +144,7 @@ _DESCRIPTIVE_KEYS = {
     "authors", "publisher", "published", "isbn", "url", "notes", "original_title",
 }
 _REQUIRED_KEYS = {"id", "title", "kind", "perspective", "path", "sha256", "status"}
-_OPTIONAL_KEYS = {"duplicate_of", "clean", "hardsub", "onscreen"}
+_OPTIONAL_KEYS = {"duplicate_of", "clean", "hardsub", "onscreen", "speech"}
 
 
 def load_sources(manifest: Path = MANIFEST) -> list[Source]:
@@ -172,6 +173,8 @@ def load_sources(manifest: Path = MANIFEST) -> list[Source]:
             raise ValueError(f"{s.id}: 只有视频能配 [source.hardsub]")
         if s.onscreen_fps is not None and s.kind is not Kind.VIDEO:
             raise ValueError(f"{s.id}: 只有视频能配 [source.onscreen]")
+        if not s.has_speech and s.kind is not Kind.VIDEO:
+            raise ValueError(f"{s.id}: 只有视频能写 speech = false")
     return sources
 
 
@@ -202,6 +205,9 @@ def _parse_source(e: dict) -> Source:
         if not 0 <= lo < hi <= 1:
             raise ValueError(f"{sid}: hardsub.band 要满足 0 ≤ 下沿 < 上沿 ≤ 1")
         band = (float(lo), float(hi))
+    has_speech = e.get("speech", True)
+    if not isinstance(has_speech, bool):
+        raise ValueError(f"{sid}: speech 只能是 true / false")
     onscreen_fps = None
     if "onscreen" in e:
         onscreen_fps = int(e["onscreen"]["fps"])
@@ -219,6 +225,7 @@ def _parse_source(e: dict) -> Source:
         clean=clean,
         hardsub_band=band,
         onscreen_fps=onscreen_fps,
+        has_speech=has_speech,
     )
 
 
@@ -543,9 +550,12 @@ def render_ocr(source: Source, meta: dict, pages: list[dict]) -> str:
 _HALF_TO_FULL = {",": "，", "?": "？", "!": "！", ":": "：", ";": "；"}
 _CJK_PUNCT = re.compile(r"(?<=[\u4e00-\u9fff])([,?!:;])")
 
-# 低置信判据：faster-whisper 的 avg_logprob 低于 -1 或静音概率高于 0.6 时，多半是听错或幻听。
+# 低置信判据：段的 avg_logprob 低于 -1，或段内逐字概率的平均值低于 0.7。
+# 不看 no_speech_prob：large-v3 上它普遍偏高（央财专访 800 段里 707 段 > 0.6，avg_logprob 却都在 -0.1 附近、文字正确），
+# faster-whisper 自己也只在它与 avg_logprob < -1 同时成立时才判为无语音。
+# 0.7 来自实测：央财专访 4 / 800 段、纪录片 27 / 585 段低于它，抽看都是听错的（「全策全力」「这个高仿位」）。
 LOW_CONF_LOGPROB = -1.0
-LOW_CONF_NO_SPEECH = 0.6
+LOW_CONF_WORD_PROB = 0.7
 
 
 def normalize_asr_text(text: str) -> str:
@@ -553,7 +563,8 @@ def normalize_asr_text(text: str) -> str:
 
 
 def _is_low_conf(seg: dict) -> bool:
-    return seg["avg_logprob"] < LOW_CONF_LOGPROB or seg["no_speech_prob"] > LOW_CONF_NO_SPEECH
+    probs = [w[3] for w in seg.get("words") or []]
+    return seg["avg_logprob"] < LOW_CONF_LOGPROB or (bool(probs) and sum(probs) / len(probs) < LOW_CONF_WORD_PROB)
 
 
 def _ts(sec: float, srt: bool) -> str:
@@ -707,12 +718,51 @@ def render_compare(source: Source, asr_meta: dict, segments: list[dict], hs_meta
 SCREEN_SAME = 0.5
 
 
+# 常驻文字（台标、水印）按「写法相近 + 位置相近」归成一类再计帧数：B 站水印带动画，逐帧识别成
+# 「鹤林文bil」「鹤林文l」「biibili」「Mbili」等残缺写法，按原文精确计数时每种都不到 20%，会漏过。
+# 0.5 与 0.1 来自实测：残缺写法与完整写法的相似度在 0.55–0.86，水印中心点逐帧漂移不超过画面的 0.1。
+# 与类里任一成员相近即归入（「鹤林文bilibili」与「鹤林文」只有 0.43，但与「鹤林文bil」有 0.71）；位置条件挡住画面别处的文字。
+SCREEN_STATIC_SIMILAR = 0.5
+SCREEN_STATIC_NEAR = 0.1
+
+
+def static_screen_clusters(meta: dict, frames: list[dict]) -> list[dict]:
+    """常驻文字的各类 [{text, ratio, members}]：text 是出现帧数最多的写法，ratio 是该类出现的帧数占抽样帧的比例。"""
+    sampled = max(1, round(meta["duration"] * meta["fps"]))
+    seen: dict[str, set[int]] = {}
+    pos: dict[str, list[tuple[float, float]]] = {}
+    original: dict[str, Counter] = {}
+    for i, fr in enumerate(frames):
+        for b in fr["lines"]:
+            p = _plain(b[4])
+            if not p:
+                continue
+            seen.setdefault(p, set()).add(i)
+            original.setdefault(p, Counter())[b[4].strip()] += 1
+            pos.setdefault(p, []).append(((b[0] + b[2]) / 2 / fr["width"], (b[1] + b[3]) / 2 / fr["height"]))
+    clusters: list[dict] = []
+    for p in sorted(seen, key=lambda t: (-len(seen[t]), t)):
+        cx = sum(x for x, _ in pos[p]) / len(pos[p])
+        cy = sum(y for _, y in pos[p]) / len(pos[p])
+        for c in clusters:
+            if (abs(cx - c["x"]) <= SCREEN_STATIC_NEAR and abs(cy - c["y"]) <= SCREEN_STATIC_NEAR
+                    and any(_similar(p, m) >= SCREEN_STATIC_SIMILAR for m in c["members"])):
+                c["members"].append(p)
+                c["frames"] |= seen[p]
+                break
+        else:
+            clusters.append({"x": cx, "y": cy, "members": [p], "frames": set(seen[p])})
+    return [{"text": original[c["members"][0]].most_common(1)[0][0], "ratio": round(len(c["frames"]) / sampled, 2), "members": c["members"]}
+            for c in clusters if len(c["frames"]) / sampled > HARDSUB_STATIC_RATIO]
+
+
 def _screen_lines(frame: dict, exclude: tuple[float, float] | None, static: set[str]) -> list[list]:
     H = frame["height"]
     out = []
     for b in frame["lines"]:
-        text = b[4].strip()
-        if b[5] < HARDSUB_MIN_SCORE or not _plain(text) or text in static:
+        p = _plain(b[4])
+        # 只有 1 个字的多是飞入动画的残帧、图标被误认（「米」「MI」的一半），不收。
+        if b[5] < HARDSUB_MIN_SCORE or len(p) < 2 or p in static:
             continue
         mid = (b[1] + b[3]) / 2 / H
         if exclude and exclude[0] <= mid <= exclude[1]:
@@ -724,12 +774,11 @@ def _screen_lines(frame: dict, exclude: tuple[float, float] | None, static: set[
 def screens(meta: dict, frames: list[dict], exclude: tuple[float, float] | None) -> list[dict]:
     """逐帧整帧识别结果 → 一屏一条 [{start, end, frame}]，frame 是该屏文字最多的那一帧（已过滤）。
 
-    常驻文字（台标、水印）按 HARDSUB_STATIC_RATIO 判定；对白字幕区按 exclude 排除。
+    常驻文字（台标、水印、一直挂着的标题条）见 static_screen_clusters；对白字幕区按 exclude 排除。
+    只出现一帧、文字又被前后某一屏包含的，是花字飞入飞出的中间帧，丢掉。
     """
     step = 1 / meta["fps"]
-    sampled = max(1, round(meta["duration"] * meta["fps"]))
-    counts = Counter(t for fr in frames for t in {b[4].strip() for b in fr["lines"]})
-    static = {t for t, n in counts.items() if n / sampled > HARDSUB_STATIC_RATIO}
+    static = {m for c in static_screen_clusters(meta, frames) for m in c["members"]}
 
     groups: list[dict] = []
     for fr in frames:
@@ -737,25 +786,42 @@ def screens(meta: dict, frames: list[dict], exclude: tuple[float, float] | None)
         if not kept:
             continue
         keys = {_plain(b[4]) for b in kept}
+        chars = sum(len(k) for k in keys)
         g = groups[-1] if groups else None
         if g and fr["t"] - g["last"] <= 1.5 * step:
             overlap = len(keys & g["keys"]) / len(keys | g["keys"])
             if overlap >= SCREEN_SAME:
                 g["last"] = fr["t"]
                 g["keys"] = keys
-                if sum(len(_plain(b[4])) for b in kept) > g["chars"]:
-                    g["best"] = {**fr, "lines": kept}
-                    g["chars"] = sum(len(_plain(b[4])) for b in kept)
+                if chars > g["chars"]:
+                    g["best"], g["chars"] = {**fr, "lines": kept}, chars
                 continue
-        groups.append({"start": fr["t"], "last": fr["t"], "keys": keys, "best": {**fr, "lines": kept},
-                       "chars": sum(len(_plain(b[4])) for b in kept)})
-    return [{"start": g["start"], "end": round(g["last"] + step, 2), "frame": g["best"]} for g in groups]
+        groups.append({"start": fr["t"], "last": fr["t"], "keys": keys, "best": {**fr, "lines": kept}, "chars": chars})
+
+    def joined(g: dict) -> str:
+        return "".join(_plain(b[4]) for b in g["best"]["lines"])
+
+    out = []
+    for i, g in enumerate(groups):
+        if g["start"] == g["last"]:
+            neighbours = [joined(groups[j]) for j in (i - 1, i + 1) if 0 <= j < len(groups)]
+            if all(any(_plain(b[4]) in n for n in neighbours) for b in g["best"]["lines"]):
+                continue
+        out.append({"start": g["start"], "end": round(g["last"] + step, 2), "frame": g["best"]})
+    return out
 
 
 def render_screens(source: Source, meta: dict, frames: list[dict]) -> str:
     shots = screens(meta, frames, source.hardsub_band)
+    static = [c for c in static_screen_clusters(meta, frames) if len(_plain(c["text"])) >= 2]
     parts = ["<!-- 画面上的图文（字幕区除外），每秒抽 1 帧整帧 OCR，连续相同的画面合并为一屏，取文字最全的一帧。"
              "画面里的实拍招牌、产品屏幕文字也会被识别进来。 -->"]
+    if static:
+        # 台标、水印、一直挂着的标题条：每类只列一次（取出现最多的写法），不在逐屏内容里重复。
+        parts.append("## 常驻文字")
+        parts.append("\n".join(f"- {c['text']}（{round(c['ratio'] * 100)}% 的帧）"
+                               for c in sorted(static, key=lambda c: -c["ratio"])))
+        parts.append("## 逐屏")
     for sh in shots:
         parts.append(f"### [{_ts(sh['start'], False)}–{_ts(sh['end'], False)}]")
         page = {**sh["frame"], "page": 0}
@@ -763,6 +829,7 @@ def render_screens(source: Source, meta: dict, frames: list[dict]) -> str:
     extra = {
         "duration": meta["duration"],
         "screens": len(shots),
+        "static_texts": len(static),
         "generator": f"scripts/corpus.py build（{meta['engine']}，{meta['fps']} 帧/秒）",
     }
     return _document(source, extra, "build", "\n\n".join(parts) + "\n")
