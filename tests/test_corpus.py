@@ -1,8 +1,9 @@
 """语料仓库的守卫。运行：python3 -m unittest discover -s tests -v
 
 分两类：
-- 不依赖原始文件的（登记表结构、生成物与登记表一致、重排规则的固定样例），任何机器都能跑；
-- 依赖 raw/ 的（sha256、重新抽取逐字比对、清洗规则命中数），raw/ 不在 git 里，
+- 不依赖原始文件的（登记表结构、生成物与登记表一致、由 ocr/asr 中间结果重新排版逐字比对、规则的固定样例），
+  任何机器都能跑；
+- 依赖 raw/ 的（sha256、从 PDF 重新抽取逐字比对、清洗规则命中数），raw/ 不在 git 里，
   缺文件时这些用例 skip 并写明原因——在有原始文件的那台机器上应全部通过。
 """
 import re
@@ -17,6 +18,9 @@ from corpus import Kind, Status  # noqa: E402
 
 SOURCES = corpus.load_sources()
 EXTRACTED = [s for s in SOURCES if s.status is Status.EXTRACTED]
+WITH_TEXT = [s for s in SOURCES if s.has_text]
+BUILT = [s for s in SOURCES if s.status in (Status.OCRED, Status.TRANSCRIBED)]
+PAGED = [s for s in WITH_TEXT if s.status in (Status.EXTRACTED, Status.OCRED)]
 
 
 def _strip_markup(md: str) -> str:
@@ -25,45 +29,214 @@ def _strip_markup(md: str) -> str:
     return re.sub(r"\s", "", body)
 
 
+def _names(directory: Path, pattern: str) -> set[str]:
+    return {p.name for p in directory.glob(pattern)}
+
+
 class ManifestTest(unittest.TestCase):
     def test_has_sources_of_every_kind(self):
         self.assertEqual({s.kind for s in SOURCES}, set(Kind))
 
-    def test_every_extracted_source_has_text_and_no_orphans(self):
-        self.assertGreater(len(EXTRACTED), 0)
-        expected = {s.text_path.name for s in EXTRACTED}
-        actual = {p.name for p in corpus.TEXT_DIR.glob("*.md")}
-        self.assertGreater(len(actual), 0, "corpus/text 下一个文件都没扫到")
-        self.assertEqual(actual, expected, "生成物与登记表的 extracted 条目不一一对应")
+    def test_outputs_match_manifest_one_to_one(self):
+        # 先断言登记表里至少有一个已完成条目，再逐目录比对集合：目录搬走或改名时，空集合不能让这条测试静默变绿。
+        # 视频的三层识别结果（asr / hardsub / screen）都跑完才把 status 改为 transcribed，所以三层都按这个状态判定。
+        cases = [
+            (corpus.TEXT_DIR, "*.md", {s.text_path.name for s in WITH_TEXT}
+             | {s.screen_text_path.name for s in SOURCES if s.status is Status.TRANSCRIBED and s.onscreen_fps}),
+            (corpus.SCREEN_DIR, "*.jsonl", {s.screen_path.name for s in SOURCES if s.status is Status.TRANSCRIBED and s.onscreen_fps}),
+            (corpus.OCR_DIR, "*.jsonl", {s.ocr_path.name for s in SOURCES if s.status is Status.OCRED}),
+            (corpus.ASR_DIR, "*.jsonl", {s.asr_path.name for s in SOURCES if s.status is Status.TRANSCRIBED}),
+            (corpus.SRT_DIR, "*.srt",
+             {s.srt_path.name for s in SOURCES if s.status is Status.TRANSCRIBED}
+             | {s.hardsub_srt_path.name for s in SOURCES if s.status is Status.TRANSCRIBED and s.hardsub_band}),
+            (corpus.HARDSUB_DIR, "*.jsonl", {s.hardsub_path.name for s in SOURCES if s.status is Status.TRANSCRIBED and s.hardsub_band}),
+            (corpus.COMPARE_DIR, "*.md",
+             {s.compare_path.name for s in SOURCES if s.status is Status.TRANSCRIBED and s.hardsub_band}),
+        ]
+        self.assertGreater(sum(len(e) for _, _, e in cases), 0, "登记表里一个已完成的条目都没有")
+        for directory, pattern, expected in cases:
+            with self.subTest(str(directory.relative_to(corpus.ROOT))):
+                actual = _names(directory, pattern)
+                # 某一类还没有完成的条目时（如视频都在转写中），目录里也不该有东西；有完成条目时必须逐一对上。
+                self.assertEqual(actual, expected, "生成物与登记表不一一对应")
+
+    def test_no_partial_files_left(self):
+        leftovers = list(corpus.ROOT.glob("corpus/**/*.partial"))
+        self.assertEqual(leftovers, [], "识别中途中断留下的半成品")
 
     def test_pending_sources_have_no_text(self):
         for s in SOURCES:
-            if s.status is not Status.EXTRACTED:
+            if not s.has_text:
                 self.assertFalse(s.text_path.exists(), f"{s.id} 状态是 {s.status.value} 却有文本")
 
 
 class GeneratedTextTest(unittest.TestCase):
     def test_front_matter_matches_manifest(self):
-        for s in EXTRACTED:
+        for s in WITH_TEXT:
             with self.subTest(s.id):
                 fm = corpus.parse_front_matter(s.text_path.read_text(encoding="utf-8"))
                 self.assertEqual(fm["id"], s.id)
                 self.assertEqual(fm["source_sha256"], s.sha256, "原始文件换了，生成物过期")
 
     def test_page_markers_are_complete_and_ordered(self):
-        for s in EXTRACTED:
+        for s in PAGED:
             with self.subTest(s.id):
                 text = s.text_path.read_text(encoding="utf-8")
                 pages = [int(n) for n in corpus.PAGE_MARKER_PATTERN.findall(text)]
                 self.assertEqual(pages, list(range(1, corpus.parse_front_matter(text)["pages"] + 1)))
 
     def test_texts_are_not_trivially_small(self):
-        # 下限按体裁定：书 5 万字、文章 2 千字。远低于此多半是抽成了空页或清洗规则切过头。
-        floor = {Kind.BOOK: 50_000, Kind.ARTICLE: 2_000}
-        for s in EXTRACTED:
+        # 下限按体裁定：书 5 万字、文章 2 千字、截图 20 字、视频每秒 0.5 字（正常语速约 4 字/秒，
+        # 留足背景音乐、停顿的余量）。远低于此多半是抽成了空页、清洗切过头，或识别整段失败。
+        floor = {Kind.BOOK: 50_000, Kind.ARTICLE: 2_000, Kind.IMAGE: 20}
+        for s in WITH_TEXT:
             with self.subTest(s.id):
-                n = len(_strip_markup(s.text_path.read_text(encoding="utf-8")))
-                self.assertGreater(n, floor[s.kind])
+                text = s.text_path.read_text(encoding="utf-8")
+                n = len(_strip_markup(text))
+                if s.kind is Kind.VIDEO:
+                    self.assertGreater(n, 0.5 * corpus.parse_front_matter(text)["duration"])
+                else:
+                    self.assertGreater(n, floor[s.kind])
+
+    def test_built_outputs_are_identical_to_rebuild(self):
+        # ocr/asr 的 jsonl 是识别原始结果，text/ 和 transcripts/ 由它确定性生成：重排一遍必须逐字一致。
+        self.assertGreater(len(BUILT), 0)
+        for s in BUILT:
+            for path, text in corpus.build_outputs(s).items():
+                with self.subTest(str(path.relative_to(corpus.ROOT))):
+                    self.assertEqual(text, path.read_text(encoding="utf-8"))
+
+
+class OcrLayoutRuleTest(unittest.TestCase):
+    """OCR 排版规则的固定样例：字高 40，左边界 300，右边界 1400，行距 75。"""
+
+    @staticmethod
+    def line(y, text, x0=300, x1=1400, score=0.99):
+        return [x0, y, x1, y + 40, text, score]
+
+    def page(self, lines):
+        return {"page": 1, "width": 1654, "height": 2341, "lines": lines}
+
+    def test_indent_and_short_line_split_paragraphs(self):
+        lines = [
+            self.line(300, "段一第一行", x0=380),
+            self.line(375, "段一第二行。", x1=900),
+            self.line(450, "段二第一行", x0=380),
+            self.line(525, "段二第二行"),
+        ]
+        self.assertEqual(corpus.ocr_page_lines(self.page(lines), strip_running=False),
+                         ["段一第一行段一第二行。", "段二第一行段二第二行"])
+
+    def test_large_gap_starts_paragraph(self):
+        lines = [self.line(300, "小标题"), self.line(450, "正文")]
+        self.assertEqual(corpus.ocr_page_lines(self.page(lines), strip_running=False), ["小标题", "正文"])
+
+    def test_running_header_and_page_number_dropped_only_for_books(self):
+        lines = [self.line(180, "雷军·创业没有时间表", x1=640), self.line(300, "正文"),
+                 self.line(2160, "002", x0=1330, x1=1390)]
+        self.assertEqual(corpus.ocr_page_lines(self.page(lines), strip_running=True), ["正文"])
+        self.assertEqual(len(corpus.ocr_page_lines(self.page(lines), strip_running=False)), 3)
+
+    def test_tall_cover_title_at_top_is_kept(self):
+        lines = [[1272, 114, 1480, 581, "雷军", 0.99], self.line(1000, "正文")]
+        self.assertIn("雷军", corpus.ocr_page_lines(self.page(lines), strip_running=True))
+
+    def test_screenshot_right_edge_ignores_wide_ui_line(self):
+        # 状态栏比正文宽：按最大值算右边界，正文每行都像没写满；截图用 0.8 分位才能把正文接成一段。
+        lines = [self.line(100, "18:34 5G 40", x1=1600)] + [self.line(300 + 75 * i, f"正文{i}") for i in range(5)]
+        page = self.page(lines)
+        self.assertEqual(len(corpus.ocr_page_lines(page, strip_running=False, right_quantile=1.0)), 6)
+        self.assertEqual(corpus.ocr_page_lines(page, strip_running=False, right_quantile=0.8)[1:],
+                         ["正文0正文1正文2正文3正文4"])
+
+    def test_boxes_on_same_row_are_merged(self):
+        lines = [self.line(300, "1", x0=300, x1=330), self.line(302, "创业如跳崖", x0=340)]
+        self.assertEqual(corpus.ocr_page_lines(self.page(lines), strip_running=False), ["1创业如跳崖"])
+
+
+class HardsubRuleTest(unittest.TestCase):
+    META = {"fps": 2, "duration": 10.0}
+
+    @staticmethod
+    def frame(t, *texts, score=0.99):
+        return {"t": t, "lines": [[0, i * 50, 500, i * 50 + 40, x, score] for i, x in enumerate(texts)]}
+
+    def test_consecutive_similar_frames_merge_and_majority_wins(self):
+        frames = [self.frame(1.0, "雷军说了一句话"), self.frame(1.5, "雷军説了一句话"), self.frame(2.0, "雷军说了一句话")]
+        self.assertEqual(corpus.hardsub_cues(self.META, frames), [{"start": 1.0, "end": 2.5, "text": "雷军说了一句话"}])
+
+    def test_gap_or_different_text_starts_new_cue(self):
+        frames = [self.frame(1.0, "第一句"), self.frame(3.0, "第一句"), self.frame(3.5, "完全不同的话")]
+        self.assertEqual([c["start"] for c in corpus.hardsub_cues(self.META, frames)], [1.0, 3.0, 3.5])
+
+    def test_static_text_and_low_score_text_dropped(self):
+        # 20 帧里有 5 帧出现「台标」（25% > 20%）→ 常驻文字；低分花字直接丢。
+        frames = [self.frame(i / 2, "台标") for i in range(5)] + [self.frame(3.0, "对白"),
+                                                                  self.frame(4.0, "花字", score=0.6)]
+        self.assertEqual([c["text"] for c in corpus.hardsub_cues(self.META, frames)], ["对白"])
+
+    def test_compare_assigns_each_word_once(self):
+        segs = [{"words": [[0.0, 0.4, "你", 1], [0.4, 0.8, "好", 1], [1.0, 1.4, "再", 1], [1.4, 1.8, "见", 1]]}]
+        cues = [{"start": 0.0, "end": 1.0, "text": "你好"}, {"start": 1.0, "end": 2.0, "text": "再见"}]
+        rows = corpus.compare_rows(segs, cues)
+        self.assertEqual([(r["asr"], r["similarity"]) for r in rows], [("你好", 1.0), ("再见", 1.0)])
+
+
+class UpscaleMergeRuleTest(unittest.TestCase):
+    def test_new_box_added_better_box_replaces_similar_box_kept(self):
+        page = {"lines": [[0, 0, 100, 20, "乱码xx", 0.74], [0, 50, 100, 70, "3162", 0.84], [0, 100, 50, 120, "甲", 0.98],
+                          [60, 100, 100, 120, "乙", 0.99]],
+                "lines_x2": [[0, 0, 100, 20, "正确副标题", 0.87], [0, 50, 100, 70, "316亿", 0.83],
+                             [0, 100, 100, 120, "甲乙", 0.96], [0, 150, 100, 170, "新认出的小字", 0.77]]}
+        texts = sorted(b[4] for b in corpus.merge_upscaled(page))
+        self.assertEqual(texts, sorted(["正确副标题", "3162", "甲", "乙", "新认出的小字"]))
+
+    def test_higher_score_but_fewer_chars_or_single_char_rejected(self):
+        page = {"lines": [[0, 0, 100, 20, "99元", 0.75]],
+                "lines_x2": [[0, 0, 100, 20, "99", 0.92], [0, 50, 10, 70, "一", 0.95]]}
+        self.assertEqual([b[4] for b in corpus.merge_upscaled(page)], ["99元"])
+
+    def test_page_without_upscaled_pass_unchanged(self):
+        page = {"lines": [[0, 0, 10, 10, "书页", 0.9]]}
+        self.assertEqual(corpus.merge_upscaled(page), [[0, 0, 10, 10, "书页", 0.9]])
+
+
+class ScreenRuleTest(unittest.TestCase):
+    META = {"fps": 1, "duration": 100.0}
+
+    @staticmethod
+    def frame(t, *texts, y0=100):
+        return {"t": t, "width": 848, "height": 480,
+                "lines": [[0, y0 + i * 30, 400, y0 + i * 30 + 20, x, 0.99] for i, x in enumerate(texts)]}
+
+    def test_fading_transition_splits_screens_and_keeps_fullest_frame(self):
+        frames = [self.frame(1, "邮件一", "邮件二"), self.frame(2, "邮件一", "邮件二", "邮件三"),
+                  self.frame(3, "邮件三", "新画面甲", "新画面乙", "新画面丙"), self.frame(4, "新画面甲", "新画面乙", "新画面丙")]
+        shots = corpus.screens(self.META, frames, None)
+        self.assertEqual([(s["start"], s["end"]) for s in shots], [(1, 3.0), (3, 5.0)])
+        self.assertEqual([b[4] for b in shots[0]["frame"]["lines"]], ["邮件一", "邮件二", "邮件三"])
+
+    def test_subtitle_band_excluded(self):
+        frames = [self.frame(1, "图文"), self.frame(1, "对白字幕", y0=420)]
+        frames = [{**frames[0], "lines": frames[0]["lines"] + frames[1]["lines"]}]
+        shots = corpus.screens(self.META, frames, (0.83, 0.91))
+        self.assertEqual([b[4] for b in shots[0]["frame"]["lines"]], ["图文"])
+
+
+class AsrRenderRuleTest(unittest.TestCase):
+    def test_half_width_punct_after_cjk_becomes_full_width(self):
+        self.assertEqual(corpus.normalize_asr_text("你好,世界?ok,1,000"), "你好，世界？ok,1,000")
+
+    def test_timestamps(self):
+        self.assertEqual(corpus._ts(3725.5, srt=True), "01:02:05,500")
+        self.assertEqual(corpus._ts(65.4, srt=False), "00:01:05")
+
+    def test_srt_and_low_confidence_flag(self):
+        segs = [{"start": 0.0, "end": 1.5, "text": "第一句,", "avg_logprob": -0.2, "no_speech_prob": 0.1},
+                {"start": 1.5, "end": 3.0, "text": "听不清", "avg_logprob": -1.3, "no_speech_prob": 0.1}]
+        self.assertEqual(corpus.render_srt(segs),
+                         "1\n00:00:00,000 --> 00:00:01,500\n第一句，\n\n2\n00:00:01,500 --> 00:00:03,000\n听不清\n")
+        self.assertEqual([corpus._is_low_conf(x) for x in segs], [False, True])
 
 
 class ReflowRuleTest(unittest.TestCase):

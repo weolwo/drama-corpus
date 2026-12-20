@@ -1,19 +1,26 @@
 #!/usr/bin/env python3
-"""语料流水线：sources.toml（登记）→ raw/（原始文件，本机）→ corpus/text/<id>.md（生成物）。
+"""语料流水线：sources.toml（登记）→ raw/（原始文件，本机）→ corpus/（生成物）。
 
-只用标准库；外部依赖只有 poppler 的 pdftotext。用法：
+    有文字层的 PDF：raw → pdftotext → corpus/text/<id>.md                       （extract）
+    扫描件、截图：  raw → scripts/ocr.py → corpus/ocr/<id>.jsonl → corpus/text/<id>.md      （build）
+    视频：          raw → scripts/transcribe.py → corpus/asr/<id>.jsonl → corpus/text/<id>.md
+                                                                     + corpus/transcripts/<id>.srt（build）
+
+本文件只用标准库；extract 依赖 poppler 的 pdftotext。OCR 和转写要模型，在 .venv 里跑（见 requirements.in）。
 
     python3 scripts/corpus.py status            # 各素材当前状态
     python3 scripts/corpus.py verify            # 按 sha256 核对 raw/ 下的原始文件
-    python3 scripts/corpus.py extract [--id X]  # 重新生成 corpus/text/*.md
+    python3 scripts/corpus.py extract [--id X]  # 从 PDF 文字层重新生成
+    python3 scripts/corpus.py build [--id X]    # 从 ocr/asr 的 jsonl 重新生成
 
-corpus/text/ 下的文件是生成物：要改内容就改规则（sources.toml 的 clean.*，或本文件的重排逻辑）
-再重新生成，不要手改——tests 会用原始文件重新抽一遍逐字比对。
+corpus/ 下全是生成物：要改内容就改规则（sources.toml 的 clean.*，或本文件的排版逻辑）再重新生成，
+不要手改——tests 会重新生成一遍逐字比对。
 """
 from __future__ import annotations
 
 import argparse
 import dataclasses
+import difflib
 import enum
 import hashlib
 import json
@@ -28,6 +35,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 MANIFEST = ROOT / "sources.toml"
 TEXT_DIR = ROOT / "corpus" / "text"
+OCR_DIR = ROOT / "corpus" / "ocr"
+ASR_DIR = ROOT / "corpus" / "asr"
+SRT_DIR = ROOT / "corpus" / "transcripts"
+HARDSUB_DIR = ROOT / "corpus" / "hardsub"
+COMPARE_DIR = ROOT / "corpus" / "compare"
+SCREEN_DIR = ROOT / "corpus" / "screen"
 
 ID_PATTERN = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 PAGE_MARKER = "<!-- p.{} -->"
@@ -38,6 +51,8 @@ class Status(enum.Enum):
     EXTRACTED = "extracted"
     NEEDS_OCR = "needs_ocr"
     NEEDS_ASR = "needs_asr"
+    OCRED = "ocred"              # 已 OCR：corpus/ocr/<id>.jsonl → corpus/text/<id>.md
+    TRANSCRIBED = "transcribed"  # 已转写：corpus/asr/<id>.jsonl → corpus/text/<id>.md + .srt
     DUPLICATE = "duplicate"
 
 
@@ -45,6 +60,7 @@ class Kind(enum.Enum):
     BOOK = "book"
     ARTICLE = "article"
     VIDEO = "video"
+    IMAGE = "image"
 
 
 class Perspective(enum.Enum):
@@ -77,10 +93,49 @@ class Source:
     status: Status
     duplicate_of: str | None
     clean: CleanRules | None
+    hardsub_band: tuple[float, float] | None  # 画面字幕的纵向区域（占画面高度比例）；None = 没有压制字幕
+    onscreen_fps: int | None  # 画面图文整帧 OCR 的抽帧率；None = 不做
+
+    @property
+    def screen_path(self) -> Path:
+        return SCREEN_DIR / f"{self.id}.jsonl"
+
+    @property
+    def screen_text_path(self) -> Path:
+        return TEXT_DIR / f"{self.id}.screen.md"
+
+    @property
+    def hardsub_path(self) -> Path:
+        return HARDSUB_DIR / f"{self.id}.jsonl"
+
+    @property
+    def hardsub_srt_path(self) -> Path:
+        return SRT_DIR / f"{self.id}.hardsub.srt"
+
+    @property
+    def compare_path(self) -> Path:
+        return COMPARE_DIR / f"{self.id}.md"
 
     @property
     def text_path(self) -> Path:
         return TEXT_DIR / f"{self.id}.md"
+
+    @property
+    def ocr_path(self) -> Path:
+        return OCR_DIR / f"{self.id}.jsonl"
+
+    @property
+    def asr_path(self) -> Path:
+        return ASR_DIR / f"{self.id}.jsonl"
+
+    @property
+    def srt_path(self) -> Path:
+        return SRT_DIR / f"{self.id}.srt"
+
+    @property
+    def has_text(self) -> bool:
+        """这个状态下应当有 corpus/text/<id>.md。"""
+        return self.status in (Status.EXTRACTED, Status.OCRED, Status.TRANSCRIBED)
 
 
 # 登记表里允许出现、但流水线不使用的描述性字段；写错字段名要在加载时报出来，而不是静默忽略。
@@ -88,7 +143,7 @@ _DESCRIPTIVE_KEYS = {
     "authors", "publisher", "published", "isbn", "url", "notes", "original_title",
 }
 _REQUIRED_KEYS = {"id", "title", "kind", "perspective", "path", "sha256", "status"}
-_OPTIONAL_KEYS = {"duplicate_of", "clean"}
+_OPTIONAL_KEYS = {"duplicate_of", "clean", "hardsub", "onscreen"}
 
 
 def load_sources(manifest: Path = MANIFEST) -> list[Source]:
@@ -113,6 +168,10 @@ def load_sources(manifest: Path = MANIFEST) -> list[Source]:
                 raise ValueError(f"{s.id}: duplicate_of 必须指向一个非 duplicate 的已登记条目")
         if (s.clean is not None) != (s.kind is Kind.ARTICLE and s.status is Status.EXTRACTED):
             raise ValueError(f"{s.id}: 只有已抽取的网页文章需要且必须有 [source.clean]")
+        if s.hardsub_band is not None and s.kind is not Kind.VIDEO:
+            raise ValueError(f"{s.id}: 只有视频能配 [source.hardsub]")
+        if s.onscreen_fps is not None and s.kind is not Kind.VIDEO:
+            raise ValueError(f"{s.id}: 只有视频能配 [source.onscreen]")
     return sources
 
 
@@ -137,6 +196,17 @@ def _parse_source(e: dict) -> Source:
             drop_blocks=tuple((re.compile(a), re.compile(b)) for a, b in c["drop_blocks"]),
             drop_lines=tuple(re.compile(p) for p in c["drop_lines"]),
         )
+    band = None
+    if "hardsub" in e:
+        lo, hi = e["hardsub"]["band"]
+        if not 0 <= lo < hi <= 1:
+            raise ValueError(f"{sid}: hardsub.band 要满足 0 ≤ 下沿 < 上沿 ≤ 1")
+        band = (float(lo), float(hi))
+    onscreen_fps = None
+    if "onscreen" in e:
+        onscreen_fps = int(e["onscreen"]["fps"])
+        if onscreen_fps <= 0:
+            raise ValueError(f"{sid}: onscreen.fps 必须为正整数")
     return Source(
         id=sid,
         title=e["title"],
@@ -147,6 +217,8 @@ def _parse_source(e: dict) -> Source:
         status=Status(e["status"]),
         duplicate_of=e.get("duplicate_of"),
         clean=clean,
+        hardsub_band=band,
+        onscreen_fps=onscreen_fps,
     )
 
 
@@ -282,20 +354,23 @@ def reflow(pages: list[list[str]]) -> str:
 
 # ---------------------------------------------------------------- 生成物
 
-def render(source: Source, pages: list[list[str]], tool_version: str) -> str:
-    body = reflow(pages)
+def _document(source: Source, extra: dict, command: str, body: str) -> str:
     front = {
         "id": source.id,
         "title": source.title,
         "kind": source.kind.value,
         "perspective": source.perspective.value,
         "source_sha256": source.sha256,
-        "pages": len(pages),
-        "generator": f"scripts/corpus.py extract（pdftotext {tool_version}）",
+        **extra,
     }
     head = "\n".join(f"{k}: {json.dumps(v, ensure_ascii=False)}" for k, v in front.items())
-    note = f"<!-- 生成物，勿手改。重新生成：python3 scripts/corpus.py extract --id {source.id} -->"
+    note = f"<!-- 生成物，勿手改。重新生成：python3 scripts/corpus.py {command} --id {source.id} -->"
     return f"---\n{head}\n---\n\n{note}\n\n{body}"
+
+
+def render(source: Source, pages: list[list[str]], tool_version: str) -> str:
+    extra = {"pages": len(pages), "generator": f"scripts/corpus.py extract（pdftotext {tool_version}）"}
+    return _document(source, extra, "extract", reflow(pages))
 
 
 def parse_front_matter(text: str) -> dict:
@@ -332,6 +407,397 @@ def write_text_file(source: Source) -> Path:
     return source.text_path
 
 
+# ---------------------------------------------------------------- OCR jsonl → 段落
+
+# 页眉页脚的位置阈值按《创业没有时间表》实测：页眉 y0/H 在 0.073–0.084，页码 y0/H 在 0.915–0.939，
+# 正文在 0.12–0.88 之间。封面书名也在顶部，靠行高区分：页眉行高约 0.017H，封面大字 0.1H 以上。
+# 不用「本页行高中位数」作参照——封面大字多，中位数本身被拉高，书名会被当成页眉删掉。
+_HEADER_MAX_Y = 0.095
+_HEADER_MAX_HEIGHT = 0.03
+_FOOTER_MIN_Y = 0.905
+
+
+def read_jsonl(path: Path) -> tuple[dict, list[dict]]:
+    with path.open(encoding="utf-8") as f:
+        rows = [json.loads(ln) for ln in f if ln.strip()]
+    if not rows:
+        raise ValueError(f"{path} 是空文件")
+    return rows[0], rows[1:]
+
+
+def _merge_rows(lines: list[list]) -> list[list]:
+    """OCR 有时把同一行切成几个框（目录的序号和标题），按纵向重叠合并成一行。"""
+    rows: list[list] = []
+    for ln in sorted(lines, key=lambda b: (b[1], b[0])):
+        x0, y0, x1, y1, text, _ = ln
+        if rows:
+            r = rows[-1]
+            h = min(y1 - y0, r[3] - r[1])
+            if abs(y0 - r[1]) < 0.5 * h:
+                gap = " " if x0 - r[2] > h else ""
+                rows[-1] = [r[0], min(r[1], y0), x1, max(r[3], y1), r[4] + gap + text]
+                continue
+        rows.append([x0, y0, x1, y1, text])
+    return rows
+
+
+def ocr_page_lines(page: dict, strip_running: bool, right_quantile: float = 1.0) -> list[str]:
+    """一页 OCR 结果 → 段落列表（段内已拼接）。
+
+    分段判据：行首缩进（比左边界多 ≥1 个字高）、上方空白大于 1.5 个字高、上一行没写满（右侧空出 ≥1.5 个字高）。
+    """
+    H = page["height"]
+    lines = page["lines"]
+    if strip_running:
+        lines = [
+            b for b in lines
+            if not (b[1] / H < _HEADER_MAX_Y and (b[3] - b[1]) / H < _HEADER_MAX_HEIGHT)
+            and not (b[1] / H > _FOOTER_MIN_Y and re.fullmatch(r"\d{1,4}", b[4].strip()))
+        ]
+    rows = _merge_rows(lines)
+    if not rows:
+        return []
+    heights = sorted(r[3] - r[1] for r in rows)
+    # 取下中位数：行数少时（封面、截图）大字会把上中位数拉成大字的高度，分段阈值随之失灵。
+    h = heights[(len(heights) - 1) // 2]
+    left = min(r[0] for r in rows)
+    # 右边界按 right_quantile 分位取。书页是排版整齐的文字块，取最大值（1.0）；
+    # 截图里状态栏、按钮常比正文更靠右，取最大值会让每行正文都显得「没写满」而断段，所以截图用 0.8。
+    # 书页不能也用 0.8：版权页、参考文献这类短行多的页面，分位数偏小，会把各行误拼成一段（实测 20 处）。
+    rights = sorted(r[2] for r in rows)
+    right = rights[min(len(rights) - 1, int(len(rights) * right_quantile))]
+
+    paras: list[str] = []
+    buf = ""
+    prev = None
+    for r in rows:
+        new_para = prev is None or (
+            r[0] - left >= h
+            or r[1] - prev[3] > 1.5 * h
+            or right - prev[2] >= 1.5 * h
+        )
+        if new_para and buf:
+            paras.append(buf)
+            buf = ""
+        buf = _join(buf, r[4]) if buf else r[4]
+        prev = r
+    if buf:
+        paras.append(buf)
+    return paras
+
+
+# 放大那一遍的框要比原尺寸那一遍高出这么多分，才替换掉与它重叠的原框（分数相近时保留原尺寸的切分）。
+UPSCALE_REPLACE_MARGIN = 0.02
+
+
+def merge_upscaled(page: dict) -> list[list]:
+    """合并原尺寸与放大识别的两遍结果。
+
+    放大那一遍的每个框：
+    - 与原尺寸的框都不重叠、且至少 2 个字 → 补进来（原尺寸漏认的小字）；单字多是边框、线条被误认（实测补进一个「一」把句子断开）；
+    - 与若干原框重叠（交集占较小框面积一半以上）→ 分数比它们都高出 UPSCALE_REPLACE_MARGIN、且字数不少于它们之和，
+      才整体替换。字数条件来自实测：放大后常见分数略高却丢字（「99元」→「99」、「澎湃P1」→「澎湃1」）。
+    """
+    base = [list(b) for b in page["lines"]]
+    extra = next((v for k, v in page.items() if k.startswith("lines_x")), None)
+    if not extra:
+        return base
+
+    def overlaps(a, b) -> bool:
+        ix = max(0, min(a[2], b[2]) - max(a[0], b[0]))
+        iy = max(0, min(a[3], b[3]) - max(a[1], b[1]))
+        small = min((a[2] - a[0]) * (a[3] - a[1]), (b[2] - b[0]) * (b[3] - b[1])) or 1
+        return ix * iy / small >= 0.5
+
+    for b in extra:
+        hit = [i for i, a in enumerate(base) if overlaps(a, b)]
+        if not hit:
+            if len(_plain(b[4])) >= 2:
+                base.append(list(b))
+        elif (b[5] > max(base[i][5] for i in hit) + UPSCALE_REPLACE_MARGIN
+              and len(_plain(b[4])) >= sum(len(_plain(base[i][4])) for i in hit)):
+            base = [a for i, a in enumerate(base) if i not in hit] + [list(b)]
+    return base
+
+
+def render_ocr(source: Source, meta: dict, pages: list[dict]) -> str:
+    is_book = source.kind is Kind.BOOK
+    chunks: list[str] = []
+    for page in pages:
+        chunks.append(PAGE_MARKER.format(page["page"]))
+        merged = {**page, "lines": merge_upscaled(page)}
+        chunks.extend(ocr_page_lines(merged, strip_running=is_book, right_quantile=1.0 if is_book else 0.8))
+    scores = [b[5] for p in pages for b in merge_upscaled(p)]
+    extra = {
+        "pages": len(pages),
+        # 置信度 < 0.9 的识别行占比，供判断这份 OCR 能信几分；逐行分数在 corpus/ocr/<id>.jsonl。
+        "ocr_low_confidence_ratio": round(sum(s < 0.9 for s in scores) / len(scores), 4) if scores else 0,
+        "generator": f"scripts/corpus.py build（{meta['engine']}）",
+    }
+    return _document(source, extra, "build", "\n\n".join(chunks) + "\n")
+
+
+# ---------------------------------------------------------------- ASR jsonl → 文本与字幕
+
+# Whisper 中文输出常混用半角标点；只替换紧跟在汉字后面的半角标点，英文和数字里的逗号句点不动。
+_HALF_TO_FULL = {",": "，", "?": "？", "!": "！", ":": "：", ";": "；"}
+_CJK_PUNCT = re.compile(r"(?<=[\u4e00-\u9fff])([,?!:;])")
+
+# 低置信判据：faster-whisper 的 avg_logprob 低于 -1 或静音概率高于 0.6 时，多半是听错或幻听。
+LOW_CONF_LOGPROB = -1.0
+LOW_CONF_NO_SPEECH = 0.6
+
+
+def normalize_asr_text(text: str) -> str:
+    return _CJK_PUNCT.sub(lambda m: _HALF_TO_FULL[m.group(1)], text.strip())
+
+
+def _is_low_conf(seg: dict) -> bool:
+    return seg["avg_logprob"] < LOW_CONF_LOGPROB or seg["no_speech_prob"] > LOW_CONF_NO_SPEECH
+
+
+def _ts(sec: float, srt: bool) -> str:
+    ms = round(sec * 1000)
+    h, rem = divmod(ms, 3_600_000)
+    m, rem = divmod(rem, 60_000)
+    s, ms = divmod(rem, 1000)
+    return f"{h:02d}:{m:02d}:{s:02d},{ms:03d}" if srt else f"{h:02d}:{m:02d}:{s:02d}"
+
+
+def render_srt(segments: list[dict]) -> str:
+    blocks = [
+        f"{i}\n{_ts(seg['start'], True)} --> {_ts(seg['end'], True)}\n{normalize_asr_text(seg['text'])}\n"
+        for i, seg in enumerate(segments, start=1)
+    ]
+    return "\n".join(blocks)
+
+
+def render_asr(source: Source, meta: dict, segments: list[dict]) -> str:
+    lines = []
+    for seg in segments:
+        flag = " <!-- 低置信 -->" if _is_low_conf(seg) else ""
+        lines.append(f"[{_ts(seg['start'], False)}] {normalize_asr_text(seg['text'])}{flag}")
+    extra = {
+        "duration": meta["duration"],
+        "segments": len(segments),
+        "asr_low_confidence_segments": sum(_is_low_conf(s) for s in segments),
+        "generator": f"scripts/corpus.py build（{meta['engine']}，{meta['model']}@{meta['model_revision'][:7]}）",
+    }
+    note = "<!-- 自动语音识别结果，人名、术语可能听错；时间戳对应原视频。 -->"
+    return _document(source, extra, "build", note + "\n\n" + "\n\n".join(lines) + "\n")
+
+
+# ---------------------------------------------------------------- 画面字幕 jsonl → 字幕条 → 与转写对照
+
+# 置信度阈值：对白字幕识别分数几乎都 ≥ 0.95，台标、水印、花字多在 0.5–0.8（CCTV2「遇见大咖」台标实测 0.56–0.78）。
+HARDSUB_MIN_SCORE = 0.8
+# 同一文字出现在超过这个比例的抽样帧里，视为常驻文字（台标、人名条、节目名），不是对白。
+HARDSUB_STATIC_RATIO = 0.2
+# 相邻帧文字相似度达到这个值视为同一条字幕（同一条字幕在不同帧上会有一两个字的识别差异）。
+HARDSUB_SAME_CUE = 0.75
+
+_PUNCT_OR_SPACE = re.compile(r"[\s\W_]+")
+
+
+def _plain(text: str) -> str:
+    """比对用的文本：去掉标点、空白，只留文字和数字。"""
+    return _PUNCT_OR_SPACE.sub("", text)
+
+
+def _similar(a: str, b: str) -> float:
+    if not a and not b:
+        return 1.0
+    return difflib.SequenceMatcher(None, a, b, autojunk=False).ratio()
+
+
+def hardsub_cues(meta: dict, frames: list[dict]) -> list[dict]:
+    """逐帧识别结果 → 字幕条 [{start, end, text}]。
+
+    frames 只含识别到文字的帧；两帧时间差超过 1.5 个抽帧间隔就算中间断开。
+    一条字幕的文字取它覆盖的各帧里出现次数最多的写法（同票取先出现的）。
+    """
+    step = 1 / meta["fps"]
+    per_frame = []
+    for fr in frames:
+        kept = [b for b in fr["lines"] if b[5] >= HARDSUB_MIN_SCORE]
+        per_frame.append((fr["t"], [b[4].strip() for b in sorted(kept, key=lambda b: (b[1], b[0]))]))
+    sampled = max(1, round(meta["duration"] * meta["fps"]))
+    counts = Counter(t for _, texts in per_frame for t in set(texts))
+    static = {t for t, n in counts.items() if n / sampled > HARDSUB_STATIC_RATIO}
+
+    cues: list[dict] = []
+    for t, texts in per_frame:
+        text = "".join(x for x in texts if x not in static)
+        if not _plain(text):
+            continue
+        cur = cues[-1] if cues else None
+        if cur and t - cur["last"] <= 1.5 * step and _similar(_plain(text), _plain(cur["variants"][-1])) >= HARDSUB_SAME_CUE:
+            cur["variants"].append(text)
+            cur["last"] = t
+        else:
+            cues.append({"start": t, "last": t, "variants": [text]})
+    return [
+        {"start": c["start"], "end": round(c["last"] + step, 2),
+         "text": Counter(c["variants"]).most_common(1)[0][0]}
+        for c in cues
+    ]
+
+
+def compare_rows(segments: list[dict], cues: list[dict]) -> list[dict]:
+    """按画面字幕逐条对照：每条字幕配上同一时段内的转写文字（按字级时间戳归属）。
+
+    每个字归给时间上离它中点最近的那条字幕（落在字幕起止之内距离为 0）；
+    画面字幕起止只精确到抽帧间隔 0.5 秒，所以距离 0.25 秒以内仍算数，再远的字不归任何一条。
+    不用「各自放宽窗口、先到先得」：相邻两条放宽后会重叠，后一条开头的字会被前一条抢走。
+    """
+    picked: list[list[str]] = [[] for _ in cues]
+    for seg in segments:
+        for ws, we, text, _ in seg["words"]:
+            mid = (ws + we) / 2
+            best, best_d = None, 0.25
+            for i, c in enumerate(cues):
+                d = max(c["start"] - mid, mid - c["end"], 0.0)
+                if d < best_d or (d == 0.0 and best_d == 0.0 and best is None):
+                    best, best_d = i, d
+            if best is not None:
+                picked[best].append(text)
+    rows = []
+    for c, words in zip(cues, picked):
+        asr = normalize_asr_text("".join(words))
+        rows.append({
+            "start": c["start"], "hardsub": c["text"], "asr": asr,
+            "similarity": round(_similar(_plain(c["text"]), _plain(asr)), 2),
+        })
+    return rows
+
+
+def render_compare(source: Source, asr_meta: dict, segments: list[dict], hs_meta: dict, cues: list[dict]) -> str:
+    rows = compare_rows(segments, cues)
+    asr_all = _plain("".join(s["text"] for s in segments))
+    sub_all = _plain("".join(c["text"] for c in cues))
+    extra = {
+        "duration": asr_meta["duration"],
+        "hardsub_cues": len(cues),
+        # 全片层面的字符相似度（0–1）：两边都去掉标点后整体比对。
+        "overall_similarity": round(_similar(asr_all, sub_all), 3),
+        "generator": f"scripts/corpus.py build（转写 {asr_meta['model']}，字幕 {hs_meta['engine']}）",
+    }
+
+    def cell(text: str) -> str:
+        return text.replace("|", "\\|") or "—"
+
+    lines = [
+        "<!-- 画面字幕是出品方压在视频里的字，多数比语音识别准，但只覆盖有字幕的片段；"
+        "一致度是去掉标点后的字符相似度，低于 0.6 的行标 ⚠，值得回原视频核对。"
+        "画面字幕区里偶尔混进人名条、花字，也会表现为一致度低。 -->",
+        "",
+        "| 时间 | 画面字幕 | 同时段语音转写 | 一致度 |",
+        "|---|---|---|---|",
+    ]
+    for r in rows:
+        sim = f"{r['similarity']:.2f}" + (" ⚠" if r["similarity"] < 0.6 else "")
+        lines.append(f"| {_ts(r['start'], False)} | {cell(r['hardsub'])} | {cell(r['asr'])} | {sim} |")
+    return _document(source, extra, "build", "\n".join(lines) + "\n")
+
+
+# ---------------------------------------------------------------- 画面图文 jsonl → 分屏
+
+# 相邻两帧文字行集合的重合度（交集 / 并集）达到这个值，算同一屏（图文逐行出现时会多几行或少几行）。
+# 不用「交集 / 较小集合」：转场时 A → A+B → B，那样会把 A 屏和 B 屏串成一屏，B 的内容被丢掉。
+SCREEN_SAME = 0.5
+
+
+def _screen_lines(frame: dict, exclude: tuple[float, float] | None, static: set[str]) -> list[list]:
+    H = frame["height"]
+    out = []
+    for b in frame["lines"]:
+        text = b[4].strip()
+        if b[5] < HARDSUB_MIN_SCORE or not _plain(text) or text in static:
+            continue
+        mid = (b[1] + b[3]) / 2 / H
+        if exclude and exclude[0] <= mid <= exclude[1]:
+            continue  # 对白字幕区，已由 hardsub 那层负责
+        out.append(b)
+    return out
+
+
+def screens(meta: dict, frames: list[dict], exclude: tuple[float, float] | None) -> list[dict]:
+    """逐帧整帧识别结果 → 一屏一条 [{start, end, frame}]，frame 是该屏文字最多的那一帧（已过滤）。
+
+    常驻文字（台标、水印）按 HARDSUB_STATIC_RATIO 判定；对白字幕区按 exclude 排除。
+    """
+    step = 1 / meta["fps"]
+    sampled = max(1, round(meta["duration"] * meta["fps"]))
+    counts = Counter(t for fr in frames for t in {b[4].strip() for b in fr["lines"]})
+    static = {t for t, n in counts.items() if n / sampled > HARDSUB_STATIC_RATIO}
+
+    groups: list[dict] = []
+    for fr in frames:
+        kept = _screen_lines(fr, exclude, static)
+        if not kept:
+            continue
+        keys = {_plain(b[4]) for b in kept}
+        g = groups[-1] if groups else None
+        if g and fr["t"] - g["last"] <= 1.5 * step:
+            overlap = len(keys & g["keys"]) / len(keys | g["keys"])
+            if overlap >= SCREEN_SAME:
+                g["last"] = fr["t"]
+                g["keys"] = keys
+                if sum(len(_plain(b[4])) for b in kept) > g["chars"]:
+                    g["best"] = {**fr, "lines": kept}
+                    g["chars"] = sum(len(_plain(b[4])) for b in kept)
+                continue
+        groups.append({"start": fr["t"], "last": fr["t"], "keys": keys, "best": {**fr, "lines": kept},
+                       "chars": sum(len(_plain(b[4])) for b in kept)})
+    return [{"start": g["start"], "end": round(g["last"] + step, 2), "frame": g["best"]} for g in groups]
+
+
+def render_screens(source: Source, meta: dict, frames: list[dict]) -> str:
+    shots = screens(meta, frames, source.hardsub_band)
+    parts = ["<!-- 画面上的图文（字幕区除外），每秒抽 1 帧整帧 OCR，连续相同的画面合并为一屏，取文字最全的一帧。"
+             "画面里的实拍招牌、产品屏幕文字也会被识别进来。 -->"]
+    for sh in shots:
+        parts.append(f"### [{_ts(sh['start'], False)}–{_ts(sh['end'], False)}]")
+        page = {**sh["frame"], "page": 0}
+        parts.extend(ocr_page_lines(page, strip_running=False, right_quantile=0.8))
+    extra = {
+        "duration": meta["duration"],
+        "screens": len(shots),
+        "generator": f"scripts/corpus.py build（{meta['engine']}，{meta['fps']} 帧/秒）",
+    }
+    return _document(source, extra, "build", "\n\n".join(parts) + "\n")
+
+
+def build_outputs(source: Source) -> dict[Path, str]:
+    """从 ocr/asr 的 jsonl 生成该条目的全部文本产物（不落盘）。"""
+    if source.status is Status.OCRED:
+        meta, pages = read_jsonl(source.ocr_path)
+        _check_meta(source, meta)
+        return {source.text_path: render_ocr(source, meta, pages)}
+    if source.status is Status.TRANSCRIBED:
+        meta, segs = read_jsonl(source.asr_path)
+        _check_meta(source, meta)
+        out = {source.text_path: render_asr(source, meta, segs), source.srt_path: render_srt(segs)}
+        if source.hardsub_band is not None:
+            hs_meta, frames = read_jsonl(source.hardsub_path)
+            _check_meta(source, hs_meta)
+            cues = hardsub_cues(hs_meta, frames)
+            out[source.hardsub_srt_path] = render_srt(
+                [{"start": c["start"], "end": c["end"], "text": c["text"]} for c in cues])
+            out[source.compare_path] = render_compare(source, meta, segs, hs_meta, cues)
+        if source.onscreen_fps is not None:
+            sc_meta, frames = read_jsonl(source.screen_path)
+            _check_meta(source, sc_meta)
+            out[source.screen_text_path] = render_screens(source, sc_meta, frames)
+        return out
+    raise ValueError(f"{source.id}: status={source.status.value}，没有可 build 的中间结果")
+
+
+def _check_meta(source: Source, meta: dict) -> None:
+    if meta.get("id") != source.id or meta.get("source_sha256") != source.sha256:
+        raise ValueError(f"{source.id}: 中间结果的 id/sha256 与登记不符，原始文件换过，要重跑识别")
+
+
 # ---------------------------------------------------------------- 命令行
 
 def cmd_status(sources: list[Source]) -> int:
@@ -358,6 +824,22 @@ def cmd_verify(sources: list[Source]) -> int:
     return 1 if bad else 0
 
 
+def cmd_build(sources: list[Source], only: str | None) -> int:
+    targets = [
+        s for s in sources
+        if s.status in (Status.OCRED, Status.TRANSCRIBED) and (only is None or s.id == only)
+    ]
+    if not targets:
+        print(f"没有可 build 的条目（--id {only}）", file=sys.stderr)
+        return 1
+    for s in targets:
+        for path, text in build_outputs(s).items():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+            print(f"写入 {path.relative_to(ROOT)}")
+    return 0
+
+
 def cmd_extract(sources: list[Source], only: str | None) -> int:
     targets = [s for s in sources if s.status is Status.EXTRACTED and (only is None or s.id == only)]
     if not targets:
@@ -374,8 +856,8 @@ def main(argv: list[str] | None = None) -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("status")
     sub.add_parser("verify")
-    ex = sub.add_parser("extract")
-    ex.add_argument("--id")
+    for name in ("extract", "build"):
+        sub.add_parser(name).add_argument("--id")
     args = ap.parse_args(argv)
 
     sources = load_sources()
@@ -383,6 +865,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_status(sources)
     if args.cmd == "verify":
         return cmd_verify(sources)
+    if args.cmd == "build":
+        return cmd_build(sources, args.id)
     return cmd_extract(sources, args.id)
 
 

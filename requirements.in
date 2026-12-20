@@ -1,0 +1,9 @@
+# 转写与 OCR 的依赖（只有 scripts/transcribe.py、scripts/ocr.py 用到；corpus.py 只用标准库）。
+# 锁文件 requirements.txt 由下面的命令生成，不手改：
+#   uv pip compile requirements.in --python-version 3.12 -o requirements.txt
+# onnxruntime 没有 cp315 轮子、rapidocr-onnxruntime 要求 Python < 3.13，所以固定 3.12。
+faster-whisper==1.2.1
+rapidocr-onnxruntime==1.4.4
+# faster-whisper 1.2.1 调用 av.open(metadata_errors=...)，新版 PyAV 去掉了这个参数（av 19.1.0 实测 TypeError）。
+# 升 faster-whisper 后回来看能否放开。
+av==16.1.0

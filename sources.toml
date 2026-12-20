@@ -108,14 +108,17 @@ status = "extracted"
 [[source]]
 id = "book-leijun-chuangye-meiyou-shijianbiao"
 title = "雷军：创业没有时间表"
-authors = []
+# 作者与出版信息取自 OCR 后的第 4 页 CIP 数据：「雷军：创业没有时间表／胡以贵著．—北京：中国财政经济出版社，2014.5」。
+authors = ["胡以贵"]
+publisher = "中国财政经济出版社"
+published = "2014-05"
 kind = "book"
 perspective = "第三方传记"
 # 超星/读秀扫描件（pdfinfo Creator=DuXiu/SuperStar），274 页无文字层，pdftotext 抽出 0 字。
-notes = "扫描版，作者与出版信息待 OCR 后从版权页补全。"
+notes = "扫描版，正文为 OCR 结果，可能有错字；按主题分节（创业、投资、管理），引用了不少雷军原话。"
 path = "raw/books/雷军 创业没有时间表.pdf"
 sha256 = "4fdfc47f7c8f437603f3f8a11d4c5ea9b6c06ebc6f3c1c8cb90e94dd55505d1f"
-status = "needs_ocr"
+status = "ocred"
 
 # ---------------------------------------------------------------- 网页文章
 
@@ -187,6 +190,10 @@ path = "raw/videos/4.央财专访雷军.mp4"
 sha256 = "779dae8b66ca99f14530d03c27405a46d6f8e52158027d8e4ebf6d71847ba124"
 status = "needs_asr"
 
+[source.onscreen]
+# 画面图文（标题条、幻灯片、图表、日期条等）：整帧 OCR，每秒 1 帧；有 hardsub.band 的，字幕区在排版时排除。
+fps = 1
+
 [[source]]
 id = "video-xiaomi-neibu-jilupian"
 title = "小米内部纪录片"
@@ -196,6 +203,15 @@ notes = "B 站下载，31 分钟。"
 path = "raw/videos/8.小米内部纪录片.mp4"
 sha256 = "5105ca712428b6143d5303d58a133adbe5d3fe2673e85d78289585a0477a4530"
 status = "needs_asr"
+
+[source.hardsub]
+# 画面字幕所在的纵向区域（占画面高度的比例），按均匀抽 16 帧整帧 OCR 的结果定：对白字幕在 0.84–0.90；画面上的邮件、图表等图文不在区域内。
+band = [0.83, 0.91]
+
+[source.onscreen]
+# 画面图文（内部邮件、发布会日期条、幻灯片、网页截图）：整帧 OCR，字幕区（上面的 hardsub.band）在排版时排除。
+# 每秒 1 帧够用：这类图文一般停留 3 秒以上。
+fps = 1
 
 [[source]]
 id = "video-leijun-huiying-yulun-21cbh"
@@ -210,6 +226,14 @@ path = "raw/videos/80bb928f-e484-4ed0-a32d-13f70e9944a8.mp4"
 sha256 = "52251b0a4c85d94bd47afef32cf3f46dbdfe9109388d60ad6b4f45b6bf89fafd"
 status = "needs_asr"
 
+[source.hardsub]
+# 画面字幕所在的纵向区域（占画面高度的比例），按均匀抽 16 帧整帧 OCR 的结果定：对白字幕在 0.59–0.63，偶有第二行到 0.72；顶部标题条和底部话题条在区域外。
+band = [0.57, 0.74]
+
+[source.onscreen]
+# 画面图文（标题条、幻灯片、图表、日期条等）：整帧 OCR，每秒 1 帧；有 hardsub.band 的，字幕区在排版时排除。
+fps = 1
+
 [[source]]
 id = "video-xiaomi-fabuhui-jijin"
 # 原文件名是 UUID，标题按抽帧内容暂定：小米手环、小米笔记本等发布会现场，水印「交个朋友8」(B 站 UP 主)。
@@ -221,3 +245,219 @@ notes = "7 分钟，标题为根据画面暂定，转写后核实。"
 path = "raw/videos/129401b2-1a6a-4fbb-a65b-f6e6b5e10c73.mp4"
 sha256 = "2dacc1104e14240dfeb47e3cb852e7d1961a0e8dacf85121557127cd34a710d2"
 status = "needs_asr"
+
+[source.hardsub]
+# 画面字幕所在的纵向区域（占画面高度的比例），按均匀抽 16 帧整帧 OCR 的结果定：对白字幕在 0.85–0.92；画面中部有大量参数图表，不在区域内。
+band = [0.84, 0.94]
+
+[source.onscreen]
+# 画面图文（标题条、幻灯片、图表、日期条等）：整帧 OCR，每秒 1 帧；有 hardsub.band 的，字幕区在排版时排除。
+fps = 1
+
+[[source]]
+id = "video-dongmingzhu-xgw2019-leijun"
+# 标题取自画面字幕「格力·董明珠：雷军美的是小偷」，场合取自舞台背景「2019 XGW」。
+title = "董明珠 2019 XGW 大会演讲片段：雷军美的是小偷"
+publisher = "B 站 UP 主「阿源探索」"
+kind = "video"
+perspective = "当事人自述"
+notes = "51 秒剪辑，带二创贴纸和字幕；董明珠对竞争对手的公开指责，属一方说法。"
+path = "raw/videos/ab13b74d-43fc-4111-a542-78ade166876c.mp4"
+sha256 = "c2e04fa64d1a8840f62cc416034b64c194409733fc97745760f4eb2d44c6b55f"
+status = "needs_asr"
+
+[source.hardsub]
+# 画面字幕所在的纵向区域（占画面高度的比例），按均匀抽 16 帧整帧 OCR 的结果定：对白字幕在 0.83–0.90；开头几秒的人名条「SB·周富源」也落在区域内。
+band = [0.82, 0.92]
+
+[source.onscreen]
+# 画面图文（标题条、幻灯片、图表、日期条等）：整帧 OCR，每秒 1 帧；有 hardsub.band 的，字幕区在排版时排除。
+fps = 1
+
+[[source]]
+id = "video-dongmingzhu-cctv2-yujian-daka"
+# 节目名取自画面角标「CCTV2 财经」「遇见大咖」。
+title = "CCTV2《遇见大咖》董明珠专访片段"
+publisher = "CCTV2 财经"
+kind = "video"
+perspective = "当事人自述"
+notes = "68 秒片段。"
+path = "raw/videos/6025f3ca-1ae8-4131-bbd8-03f9bd5d7d97.mp4"
+sha256 = "46e634e1ddd86c737acbcb7f1e4c535f1a0f8ede4f741e0289d643e2552e6dcf"
+status = "needs_asr"
+
+[source.hardsub]
+# 画面字幕所在的纵向区域（占画面高度的比例），按均匀抽 16 帧整帧 OCR 的结果定：对白字幕在 0.88–0.94；右下角「遇见大咖」台标与区域重叠，识别分数 0.56–0.78，靠置信度阈值滤掉。
+band = [0.87, 0.95]
+
+[source.onscreen]
+# 画面图文（标题条、幻灯片、图表、日期条等）：整帧 OCR，每秒 1 帧；有 hardsub.band 的，字幕区在排版时排除。
+fps = 1
+
+[[source]]
+id = "video-leijun-fangtan-cybertruck"
+# 场景、座椅和采访者与 video-leijun-fangtan-shuimian 相同，推测是同一场访谈的另一段；转写后核实。
+title = "雷军访谈片段（谈 Cybertruck，暂定标题）"
+kind = "video"
+perspective = "当事人自述"
+notes = "7 分钟。"
+path = "raw/videos/7bf95cbb-a48f-47c7-854e-97a3bbfd8a7b.mp4"
+sha256 = "e85d276c61e08415f59b9f59bdc6ac1c429ee12ff586b2d1cf51ca31d9495102"
+status = "needs_asr"
+
+[source.hardsub]
+# 画面字幕所在的纵向区域（占画面高度的比例），按均匀抽 16 帧整帧 OCR 的结果定：对白字幕在 0.87–0.96。
+band = [0.86, 0.97]
+
+[source.onscreen]
+# 画面图文（标题条、幻灯片、图表、日期条等）：整帧 OCR，每秒 1 帧；有 hardsub.band 的，字幕区在排版时排除。
+fps = 1
+
+[[source]]
+id = "video-yanjiang-chaozuoye-chuangxin"
+# 画面没有标明演讲者，字幕有「保时捷」「边抄作业边创新」；演讲者待转写后确认，不凭长相认定。
+title = "演讲片段：边抄作业边创新（演讲者待确认）"
+publisher = "B 站 UP 主「电缆柳」"
+kind = "video"
+perspective = "当事人自述"
+notes = "75 秒。"
+path = "raw/videos/38a39553-54d6-4b34-b1bf-d6a5df264539.mp4"
+sha256 = "9c081b7d0c2f087d6d49b6a0067af1c08c7ded253a5bdb4141ee53ea5c70d920"
+status = "needs_asr"
+
+[source.hardsub]
+# 画面字幕所在的纵向区域（占画面高度的比例），按均匀抽 16 帧整帧 OCR 的结果定：对白字幕在 0.74–0.82（画面上下有黑边）。
+band = [0.73, 0.84]
+
+[source.onscreen]
+# 画面图文（标题条、幻灯片、图表、日期条等）：整帧 OCR，每秒 1 帧；有 hardsub.band 的，字幕区在排版时排除。
+fps = 1
+
+[[source]]
+id = "video-leijun-fangtan-shuimian"
+# 标题取自画面右上角「烟雨漫江南《雷军访谈》」，字幕谈到作息（两三点睡觉、12 点一定得睡）。
+title = "《雷军访谈》片段（谈作息）"
+publisher = "B 站 UP 主「烟雨漫江南」"
+kind = "video"
+perspective = "当事人自述"
+notes = "2 分钟。"
+path = "raw/videos/1b5fe285-97bc-4b31-97ff-501846da6b6c.mp4"
+sha256 = "4394756edf7323ee1bb8c839931d831b17a41de9ebc3002a7bf9743a38294398"
+status = "needs_asr"
+
+[source.hardsub]
+# 画面字幕所在的纵向区域（占画面高度的比例），按均匀抽 16 帧整帧 OCR 的结果定：对白字幕在 0.94–1.00，贴着画面底边。
+band = [0.93, 1.0]
+
+[source.onscreen]
+# 画面图文（标题条、幻灯片、图表、日期条等）：整帧 OCR，每秒 1 帧；有 hardsub.band 的，字幕区在排版时排除。
+fps = 1
+
+[[source]]
+id = "video-yanhui-xianchang-0514"
+# 画面左上角注「公布时间：5月14日」，宴会厅现场；画面里的人物不凭长相认定，待转写或你补充出处后再写。
+title = "宴会现场片段（5 月 14 日公布，暂定标题）"
+publisher = "B 站 UP 主「鹤林文」"
+kind = "video"
+perspective = "官方纪录"
+notes = "67 秒。"
+path = "raw/videos/1b50ef42-760d-47b0-95c2-a7259370ff6c.mp4"
+sha256 = "10b58b81ff79c5ecec1fe834497d4d1c8e7c382b5a78063e9a0e6cc6a00ed1e2"
+status = "needs_asr"
+
+[source.onscreen]
+# 画面图文（标题条、幻灯片、图表、日期条等）：整帧 OCR，每秒 1 帧；有 hardsub.band 的，字幕区在排版时排除。
+fps = 1
+
+# ---------------------------------------------------------------- 截图
+# 社交平台截图可被编辑、断章，默认 perspective 记为「网传未证实」，即使截图里是当事人账号。
+
+[[source]]
+id = "image-arm-xuanjie-o1-zhongguoxinba"
+title = "中国芯吧帖子：ARM 官宣玄戒 O1 由小米定制、ARM 设计研发"
+kind = "image"
+perspective = "网传未证实"
+notes = "发帖人对 Arm 官网博客（2025-05-22）的解读，截图里的 Arm 原文标题并未出现「由 ARM 设计研发」的说法。"
+path = "raw/images/image-49ae040f269a88cf907b840c3d6979daa4cf25cd65d63b4c06833081382032b8.jpg"
+sha256 = "49ae040f269a88cf907b840c3d6979daa4cf25cd65d63b4c06833081382032b8"
+status = "ocred"
+
+[[source]]
+id = "image-weibo-zoulongjun-wangsicong"
+title = "微博截图：小米_邹龙俊晒合影 / 王思聪回怼"
+kind = "image"
+perspective = "网传未证实"
+notes = "两条微博拼图，约 2015 年春运期间；含粗口。"
+path = "raw/images/image-1f1b1eb0cd9c396fc1eb4d83be378286d77f6756c635e339879f44afee0f34ab.jpg"
+sha256 = "1f1b1eb0cd9c396fc1eb4d83be378286d77f6756c635e339879f44afee0f34ab"
+status = "ocred"
+
+[[source]]
+id = "image-weibo-zoushifu-damoxing"
+title = "微博截图：小米_邹師傅「说点关于大模型的真心话」及澄清"
+kind = "image"
+perspective = "网传未证实"
+notes = "发布时间显示 26-06-14，带红框标注（转发者所加）。"
+path = "raw/images/image-82dffa5692e7d64274d743985637d5e6a55e4b932efdee64579a6ac281604deb.jpg"
+sha256 = "82dffa5692e7d64274d743985637d5e6a55e4b932efdee64579a6ac281604deb"
+status = "ocred"
+
+[[source]]
+id = "image-weibo-leijun-yichuan-shoujidian"
+title = "微博截图：雷军探访河南伊川县手机店老板娘"
+kind = "image"
+perspective = "网传未证实"
+notes = "雷军原微博（8-18，来自小米6）被第三方账号转发的截图。"
+path = "raw/images/image-ed99486fc479f61635daec821728c8aad5aa9accc69fdbb45bd6682493f5598a.webp"
+sha256 = "ed99486fc479f61635daec821728c8aad5aa9accc69fdbb45bd6682493f5598a"
+status = "ocred"
+
+[[source]]
+id = "image-weibo-gamerxiaoyao-xiaomi-heying"
+title = "微博截图：Gamer逍遥嘲讽 2020-09-15 小米高管合影"
+kind = "image"
+perspective = "网传未证实"
+notes = "华为禁令生效当天小米高管合影，被对立阵营博主转发嘲讽。"
+path = "raw/images/image-a408a3d03af5b01bccb5dd5b82ec34c141ba4d64d58c9aac6608773e0d39e116.webp"
+sha256 = "a408a3d03af5b01bccb5dd5b82ec34c141ba4d64d58c9aac6608773e0d39e116"
+status = "ocred"
+
+[[source]]
+id = "image-zunpai-zhangkun-panjue"
+title = "图文：尊湃剽窃华为芯片技术，CEO 张琨被判 6 年"
+kind = "image"
+perspective = "网传未证实"
+notes = "抖音号 SsTalk 整理的时间线与人物履历，未附判决书原文。"
+path = "raw/images/image-f1eafca9c4faf321a3bdd3f672a736427267c23b7bf35e8fbadeb47bf06f6be2.webp"
+sha256 = "f1eafca9c4faf321a3bdd3f672a736427267c23b7bf35e8fbadeb47bf06f6be2"
+status = "ocred"
+
+[[source]]
+id = "image-zunpai-qiye-xinxi"
+title = "企业信息截图：尊湃通讯融资历程（小米集团被框出）"
+kind = "image"
+perspective = "网传未证实"
+notes = "企业信息类 App 截图，法定代表人姓名被打码，红框为转发者所加。"
+path = "raw/images/image-a0e28bc51799425950a3ac0747ef534032fb5684a7da243569e2b73b91dd12a1.webp"
+sha256 = "a0e28bc51799425950a3ac0747ef534032fb5684a7da243569e2b73b91dd12a1"
+status = "ocred"
+
+[[source]]
+id = "image-wifi-xinpian-qinquan-shijian"
+title = "图文：梳理 WiFi 芯片侵权事件过程"
+kind = "image"
+perspective = "网传未证实"
+notes = "自称信息来源企查查，用「粗粮」影射小米，属暗示性推断。"
+path = "raw/images/image-7ba3abb6e21c44b84775276e5fc2ee1679c2e78051425e6a0fc6102e8b1ab277.webp"
+sha256 = "7ba3abb6e21c44b84775276e5fc2ee1679c2e78051425e6a0fc6102e8b1ab277"
+status = "ocred"
+
+[[source]]
+id = "image-pengpai-vs-zunpai"
+title = "图文：澎湃 VS 尊湃，怎一个湃字了得"
+kind = "image"
+perspective = "网传未证实"
+notes = "抖音号 juyi29067，按时间线把小米澎湃芯片与尊湃并列，属暗示性推断。"
+path = "raw/images/image-956b48b42ebac757ec323d336023fa11569bc50e24041588402de35496d60611.webp"
+sha256 = "956b48b42ebac757ec323d336023fa11569bc50e24041588402de35496d60611"
+status = "ocred"
