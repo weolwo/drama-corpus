@@ -283,6 +283,10 @@ class WebTextRuleTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             corpus.html_paragraphs(self.PAGE, "article-body")
 
+    def test_markdown_kept_verbatim_so_tables_survive(self):
+        md = "\r\n# 标题\r\n\r\n| 年份 | 营收 |\r\n| :-- | :-- |\r\n| 2018 | 1,749 |\r\n\r\n"
+        self.assertEqual(corpus.markdown_body(md), "# 标题\n\n| 年份 | 营收 |\n| :-- | :-- |\n| 2018 | 1,749 |")
+
     def test_text_one_paragraph_per_line_with_fullwidth_indent_removed(self):
         self.assertEqual(corpus.text_paragraphs("标题\n\n　　问：怎么看？\n　　答：干就完了。\n"),
                          ["标题", "问：怎么看？", "答：干就完了。"])

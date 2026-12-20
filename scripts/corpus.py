@@ -490,6 +490,17 @@ def text_paragraphs(text: str) -> list[str]:
     return paras
 
 
+def markdown_body(text: str) -> str:
+    """Markdown 原件 → 正文：原样保留（表格、标题层级都要留着），只统一换行符、去掉首尾空白。
+
+    不按 text_paragraphs 一行一段处理：那样表格每行之间会插空行，表格就散了。
+    """
+    body = text.replace("\r\n", "\n").strip()
+    if not body:
+        raise ValueError("Markdown 原件是空的")
+    return body
+
+
 def render_single_page(source: Source, paragraphs: list[str], what: str) -> str:
     extra = {"pages": 1, "generator": f"scripts/corpus.py extract（{what}）"}
     return _document(source, extra, "extract", PAGE_MARKER.format(1) + "\n\n" + "\n\n".join(paragraphs) + "\n")
@@ -525,6 +536,8 @@ def extract_text(source: Source) -> tuple[str, CleanReport | None]:
         return render_single_page(source, paras, f"网页正文区 .{source.html_container}"), None
     if suffix == ".txt":
         return render_single_page(source, text_paragraphs(source.path.read_text(encoding="utf-8")), "纯文本"), None
+    if suffix == ".md":
+        return render_single_page(source, [markdown_body(source.path.read_text(encoding="utf-8"))], "Markdown 原文"), None
     raise ValueError(f"{source.id}: 不认识的原件格式 {suffix}")
 
 
