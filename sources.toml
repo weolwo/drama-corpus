@@ -453,6 +453,87 @@ status = "transcribed"
 # 画面图文（标题条、幻灯片、图表、日期条等）：整帧 OCR，每秒 1 帧；有 hardsub.band 的，字幕区在排版时排除。
 fps = 1
 
+[[source]]
+id = "video-yuchengdong-zhicai-xiaomi-douyin"
+# 标题取自画面顶部常驻标题条「余承东：被美国制裁」「受益人竟是小米」；发布者取自水印「抖音号：579275335」「永恒时空」。
+title = "余承东：被美国制裁，受益人竟是小米（抖音剪辑）"
+publisher = "抖音「永恒时空」（抖音号 579275335）"
+kind = "video"
+perspective = "当事人自述"
+notes = "46 秒竖屏剪辑，余承东讲华为被制裁后与雷军在深圳木棉花酒店吃早餐的往事；是余承东一方的说法，涉及雷军的部分未经小米方证实。"
+path = "raw/videos/抖音视频.mp4"
+sha256 = "d202e7761ca7f27d2c6706a56caa0d8ad01a7bc4ba19dcfb8de8ac1a8a84f9ae"
+status = "transcribed"
+
+[source.hardsub]
+# 按均匀抽 16 帧整帧 OCR 定：对白字幕在 0.89–0.94；水印「抖音号：579275335」在 0.92–0.95、「抖音」角标在 0.87–0.92，与区域重叠，每帧都在，按常驻文字滤掉。
+band = [0.88, 0.95]
+
+[source.onscreen]
+# 画面图文（标题条、幻灯片、图表、日期条等）：整帧 OCR，每秒 1 帧；有 hardsub.band 的，字幕区在排版时排除。
+fps = 1
+
+[[source]]
+id = "video-cctv2-yujian-daka-huawei"
+# 节目名取自画面角标「遇见大咖」，主持人取自名字条「史小诺 / 主持人」；画面里有「华为开发者大会 2022年11月4日」「能超越Mate的只有Mate」。
+# 嘉宾取自画面名字条「余承东 / 华为终端BGCEO」（00:00:31 起），转写里旁白也说「余承东担任华为终端BGCEO」，本人说「我余承东是一个不服输的人」（00:23:31）。
+title = "CCTV2《遇见大咖》余承东专访"
+publisher = "B 站 UP 主「华为」"
+kind = "video"
+perspective = "当事人自述"
+notes = "26 分钟，主持人史小诺，嘉宾余承东。谈 Mate 系列、造车目标（「争取卖十万二十万辆车」）等。"
+path = "raw/videos/a465deca-5b82-4073-ae63-7ec777bb5d67.mp4"
+sha256 = "34b4086dc9d878a473698558b8223ca540800c5d5fde77be33cfcc7023b72aa6"
+status = "transcribed"
+
+[source.hardsub]
+# 按均匀抽 16 帧整帧 OCR 定：对白字幕在 0.84–0.91；右下角「遇见大咖」台标（0.78–0.93，分数 0.66–0.96）和「舍得」广告角标与区域重叠，靠常驻文字与置信度过滤。
+band = [0.83, 0.92]
+
+[source.onscreen]
+# 画面图文（标题条、幻灯片、图表、日期条等）：整帧 OCR，每秒 1 帧；有 hardsub.band 的，字幕区在排版时排除。
+fps = 1
+
+[[source]]
+id = "video-yuchengdong-waimei-caifang-arm"
+# 人名与出处取自画面名字条「余承东」「早年接受外媒采访视频」，标题条「自研的自信」。
+title = "余承东早年接受外媒采访：谈 ARM 授权与自研 CPU"
+kind = "video"
+perspective = "当事人自述"
+notes = "89 秒，余承东回答「麒麟 990 仍用 ARM，未来被限制怎么办」：称获得特定 ARM 架构永久授权，CPU、NPU 都有备胎。"
+path = "raw/videos/49be9a20-bca0-4e4f-969c-4da6b64683e2.mp4"
+sha256 = "5f3341c847b2680426d88962ce2a0dba95f10c8d49043999cf53230c38af2224"
+status = "transcribed"
+
+[source.hardsub]
+# 按均匀抽 16 帧整帧 OCR 定：对白字幕在 0.90–0.97；名字条、标题条在 0.69–0.84，区域外。
+band = [0.89, 0.98]
+
+[source.onscreen]
+# 画面图文（标题条、幻灯片、图表、日期条等）：整帧 OCR，每秒 1 帧；有 hardsub.band 的，字幕区在排版时排除。
+fps = 1
+
+[[source]]
+id = "video-xibeigongye-2024-yanjiang"
+# 场合取自片头标题条「西北工业大学 2024届本科生毕业典礼暨学位授予仪式 2024年6月 中国·西安」。
+# 演讲者没有名字条，按画面字幕认定：「大家说可能是余承东啊」后接「我坚决反对把我的名字放上去」（00:11:37），同事称他「老余」（00:13:08）；
+# 自述在华为 31 年、做过无线产品总裁、被任总派去欧洲，与此一致。
+title = "余承东在西北工业大学 2024 届本科生毕业典礼上的演讲"
+publisher = "B 站 UP 主「贾科丝jax」"
+kind = "video"
+perspective = "当事人自述"
+notes = "17.5 分钟，以毕业生代表身份回母校演讲，回顾 1987 年、读清华、开拓欧洲市场等经历。"
+path = "raw/videos/b576066f-c1db-4ec5-98ba-af02a68b3ac9.mp4"
+sha256 = "e1384efccfd6f5a5b7a9d790a87d02d75a68d8af8492da9c397d36b3539db552"
+status = "transcribed"
+
+[source.hardsub]
+# 按均匀抽 16 帧整帧 OCR 定：对白字幕在 0.83–0.90；背景校训字在 0.88–0.98，分数低且多帧不变，按常驻文字与置信度过滤。
+band = [0.82, 0.91]
+
+[source.onscreen]
+# 画面图文（标题条、幻灯片、图表、日期条等）：整帧 OCR，每秒 1 帧；有 hardsub.band 的，字幕区在排版时排除。
+fps = 1
 
 # ---------------------------------------------------------------- 截图
 # 社交平台截图可被编辑、断章，默认 perspective 记为「网传未证实」，即使截图里是当事人账号。
