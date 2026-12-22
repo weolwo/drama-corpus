@@ -535,6 +535,59 @@ band = [0.82, 0.91]
 # 画面图文（标题条、幻灯片、图表、日期条等）：整帧 OCR，每秒 1 帧；有 hardsub.band 的，字幕区在排版时排除。
 fps = 1
 
+# 《麒麟传说第一部_内战》上/中/下三集：本项目微剧的对标样片，只学三幕节奏、极简场景复用与包装壳子。
+# 原作以谐音梗影射真实企业与人物，原作者据称因此遭投诉；它是 UP 主自己的立场化二创，记为「媒体观点」，
+# 剧中情节与指控都不当事实用。标题取自文件名与画面顶部标题条；发布者文件名里没有，待补。
+# 字幕区按每集均匀抽 16 帧整帧 OCR 定：对白字幕在 0.60–0.62，下集放大字号的「不可能！」到 0.645；
+# 顶部标题条在 0.18–0.28、「AI生成」角标在 0.36、「若干年后」「下集更精彩」等字卡在 0.44–0.57，都在区域外。
+[[source]]
+id = "video-qilin-chuanshuo-neizhan-shang"
+title = "麒麟传说第一部_内战（上集）"
+kind = "video"
+perspective = "媒体观点"
+notes = "56 秒，9:16 竖屏嵌 16:9 画面，顶部标题条，左侧「AI生成」角标；文件名自注「本故事纯属虚构，切勿对号入座」。"
+path = "raw/videos/麒麟传说第一部_内战(上集)本故事纯属虚构,切勿对号入座。.mp4"
+sha256 = "1dff1bceefe2e034edf50f66ae03db58f3a8aad17d8c930925567954eb5d7afd"
+status = "transcribed"
+
+[source.hardsub]
+band = [0.59, 0.65]
+
+[source.onscreen]
+fps = 1
+
+[[source]]
+id = "video-qilin-chuanshuo-neizhan-zhong"
+title = "麒麟传说第一部_内战（中集）"
+kind = "video"
+perspective = "媒体观点"
+notes = "63 秒，包装同上集；文件名自注「本故事纯属虚构，不影射任何企业和个人」。"
+path = "raw/videos/麒麟传说第一部_内战(中集)。本故事纯属虚构,不影射任何企业和个人。.mp4"
+sha256 = "579f235559221c0eb7ecee6f9764d2416efed6e100a7a1ce231c7ad811487f83"
+status = "transcribed"
+
+[source.hardsub]
+band = [0.59, 0.65]
+
+[source.onscreen]
+fps = 1
+
+[[source]]
+id = "video-qilin-chuanshuo-neizhan-xia"
+title = "麒麟传说第一部_内战（下集）"
+kind = "video"
+perspective = "媒体观点"
+notes = "69 秒，包装同上集。"
+path = "raw/videos/麒麟传说第一部_内战(下集)。做这系列太费劲......求点关注呀~.mp4"
+sha256 = "9cc9078a6e06e2c98a8d4c21635d1649eb5d9c3f002bf3ed548b0512101249ee"
+status = "transcribed"
+
+[source.hardsub]
+band = [0.59, 0.65]
+
+[source.onscreen]
+fps = 1
+
 # ---------------------------------------------------------------- 截图
 # 社交平台截图可被编辑、断章，默认 perspective 记为「网传未证实」，即使截图里是当事人账号。
 
