@@ -379,7 +379,9 @@ fps = 1
 [[source]]
 id = "video-leijun-fangtan-cybertruck"
 # 场景、座椅和采访者与 video-leijun-fangtan-shuimian 相同，推测是同一场访谈的另一段；转写后核实。
-title = "雷军访谈片段（谈 Cybertruck，暂定标题）"
+# 标题按转写内容定：通篇讲小米汽车外观设计（颜值、设计师、轮毂、比例、尾灯、「没有任何一个细节是抄袭的」），
+# Cybertruck 只在 00:02:49、00:04:23 两处提到。id 沿用最初的暂定名，生成物文件名都挂在 id 上，没有跟着改。
+title = "雷军访谈片段（谈小米汽车外观设计，暂定标题）"
 kind = "video"
 perspective = "当事人自述"
 notes = "7 分钟。"

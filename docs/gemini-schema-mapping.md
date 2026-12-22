@@ -28,7 +28,7 @@
 | M14 | 尊湃案（文本摘要） | — | 仓库没有原件；部分数字见 `image-zunpai-zhangkun-panjue`，见下文 |
 | M15 | 董明珠人才大会演讲片段 | `video-dongmingzhu-xgw2019-leijun` | |
 | M16 | 《遇见大咖》董明珠访谈片段 | `video-dongmingzhu-cctv2-yujian-daka` | |
-| M17 | 雷军造车外饰与发布会自述访谈 | `video-leijun-fangtan-cybertruck` | 仓库暂定标题不贴切，见下文 |
+| M17 | 雷军造车外饰与发布会自述访谈 | `video-leijun-fangtan-cybertruck` | id 沿用旧暂定名，见下文 |
 | M18 | 「抄｜超」锐评片段 | `video-yanjiang-chaozuoye-chuangxin` | |
 | M19 | 《雷军访谈》作息与晨跑片段 | `video-leijun-fangtan-shuimian` | 两边都推测与 M17 同场 |
 | M20 | 宴会圆桌无声合影视频 | `video-yanhui-xianchang-0514` | 人物身份仓库无出处，见下文 |
@@ -76,8 +76,9 @@
 - **M05 正本**：同一本书两个 PDF。Gemini 以 136 页版为正本、269 页版为重复件；仓库反过来，正本 `book-leijun-shunshi-caiwen` 是 269 页版。
 - **M12 时长**：Gemini 记为上下两集 12 分 30 秒 + 12 分 24 秒，第 3 段循环宣传片已剔除；
   仓库是一个 37 分 21 秒的文件，约 25 分钟之后是循环宣传片，转写在这段里幻听出「请不吝点赞 订阅 转发」之类，引用时跳过。
-- **M17 标题**：仓库暂定标题「谈 Cybertruck」，转写内容主要是汽车外观设计（「颜值是王道」、轮毂、被骂抄袭），
-  Cybertruck 只在 00:02:49 一带提到，Gemini 的「造车外饰与发布会自述」更贴切。
+- **M17 标题**：仓库最初暂定为「谈 Cybertruck」，转写内容主要是汽车外观设计（「颜值是王道」、轮毂、被骂抄袭），
+  Cybertruck 只在 00:02:49、00:04:23 两处提到。标题已改为「谈小米汽车外观设计」，与 Gemini 的「造车外饰与发布会自述」一致；
+  id 仍是 `video-leijun-fangtan-cybertruck`，没有跟着改。
 - **M39 定级**：Gemini 记为「财务硬数据与制裁时间轴权威层（A 档）」；仓库记为「网传未证实」，引用具体数字前要回官方财报核对。
   剧本用到的 1,137 亿、25.1%、0.19 倍对 8.82 倍等都出自这份，与仓库文本一致，但都还没和官方年报核对。
 

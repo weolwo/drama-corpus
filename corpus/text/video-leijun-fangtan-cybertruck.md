@@ -1,6 +1,6 @@
 ---
 id: "video-leijun-fangtan-cybertruck"
-title: "雷军访谈片段（谈 Cybertruck，暂定标题）"
+title: "雷军访谈片段（谈小米汽车外观设计，暂定标题）"
 kind: "video"
 perspective: "当事人自述"
 source_sha256: "e85d276c61e08415f59b9f59bdc6ac1c429ee12ff586b2d1cf51ca31d9495102"
