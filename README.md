@@ -19,6 +19,7 @@ scripts/corpus.py             流水线：status / verify / extract / build（�
 scripts/ocr.py                OCR：扫描件、截图、画面字幕（--hardsub）、画面图文（--onscreen），需 .venv
 scripts/transcribe.py         语音转写（faster-whisper large-v3），需 .venv
 tests/                    守卫测试
+docs/gemini-schema-mapping.md 云盘 Gemini 语料总表 M01–M39 与仓库 id 的对照，以及它在仓库里找不到出处的说法
 ```
 
 ## 流水线

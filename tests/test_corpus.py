@@ -71,6 +71,38 @@ class ManifestTest(unittest.TestCase):
                 self.assertFalse(s.text_path.exists(), f"{s.id} 状态是 {s.status.value} 却有文本")
 
 
+class GeminiMappingTest(unittest.TestCase):
+    """docs/gemini-schema-mapping.md：外部 Gemini 总表 M01–M39 与仓库 id 的对照，id 改名或表格被截断时要红。"""
+    DOC = corpus.ROOT / "docs" / "gemini-schema-mapping.md"
+
+    def _rows(self) -> list[str]:
+        return re.findall(r"^\| (M\d\d) \|.*$", self.DOC.read_text(encoding="utf-8"), re.M)
+
+    def test_every_m_number_has_exactly_one_row(self):
+        rows = self._rows()
+        self.assertEqual(sorted(rows), [f"M{i:02d}" for i in range(1, 40)])
+
+    def test_every_referenced_id_is_registered(self):
+        # 只按类型前缀认 id、不限定后面的字符：id 里混进大写或别的字符时也要被扫到并报错，而不是静默跳过。
+        text = self.DOC.read_text(encoding="utf-8")
+        ids = set(re.findall(r"`((?:book|article|video|image)-[^`]*)`", text))
+        self.assertGreater(len(ids), 0, "对照表里一个仓库 id 都没扫到")
+        self.assertEqual(ids - {s.id for s in SOURCES}, set(), "对照表引用了登记表里没有的 id")
+
+    def test_repo_id_cell_is_dash_or_ids(self):
+        registered = {s.id for s in SOURCES}
+        rows = re.findall(r"^\| (M\d\d) \| [^|]* \| ([^|]*) \|", self.DOC.read_text(encoding="utf-8"), re.M)
+        self.assertEqual(len(rows), 39)
+        for m, cell in rows:
+            with self.subTest(m):
+                cell = cell.strip()
+                if cell == "—":
+                    continue
+                tokens = cell.split()
+                self.assertTrue(all(t.startswith("`") and t.endswith("`") for t in tokens), f"{m} 的仓库 id 格要么写 —，要么只写反引号 id")
+                self.assertLessEqual({t.strip("`") for t in tokens}, registered)
+
+
 class GeneratedTextTest(unittest.TestCase):
     def test_front_matter_matches_manifest(self):
         for s in WITH_TEXT:
