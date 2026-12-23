@@ -52,7 +52,10 @@
 | M38 | 2018 上市前 99 亿股权激励与「不知情」风波 | — | 仓库没有原件，见下文 |
 | M39 | 中美贸易战华为时间轴与华为小米财报研究汇总 | `article-huawei-xiaomi-caibao-yanjiu-huizong` | 可信度定级相反，见下文 |
 
-仓库有、Gemini 总表没有：`book-leijun-jinshan-xiaomi-chuyaling`（褚亚玲《雷军：从金山软件到小米手机》，260 页）。
+仓库有、Gemini 总表没有：`book-leijun-jinshan-xiaomi-chuyaling`（褚亚玲《雷军：从金山软件到小米手机》，260 页）；
+2026-12-23 从云盘 00_corpus 收录的三篇汇总 `article-pengpai-xuanjie-qilin-xinpian-fazhanshi`
+`article-weichuangli-mengwanzhou-zhicai-chayi` `article-yuchengdong-xiaomi-zaoche-leijun-renshe`
+（云盘上的 Schema V1.1 仍只编到 M39，也没有给它们编号）。
 
 ## Gemini 的说法在仓库里找不到出处
 
