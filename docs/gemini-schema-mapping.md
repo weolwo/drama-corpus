@@ -1,5 +1,9 @@
 # Gemini 语料总表 M01–M39 与本仓库的对照
 
+> **已停止维护（2026-12-23）**：项目改按云盘「商战修仙微剧_V2工程项目」的四层结构（00_corpus / 01_prd / 02_ssot / 03_scripts / 04_builds）推进。
+> 这份对照只对下文的 Schema V1.0 成立，不随 V1.1 及之后的版本更新，下面的核对结论也不再重核。
+> `GeminiMappingTest` 保留，只为在仓库 id 改名时，防止这里指向已不存在的条目。
+
 对照对象：云盘文档[《商战修仙微剧_语料库与设定总表_SchemaV1.0》](https://docs.google.com/document/d/1bERTTj8KtdkY-0EsGvc8uSpQafn1zY3HiunOH7jlvm8/edit)
 第二章「语料库全量清点与信源分级」的 M01–M39（V1.0 封库于 2026-12-21）。核对日期 2026-12-22。
 
